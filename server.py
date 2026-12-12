@@ -254,7 +254,24 @@ class Handler(BaseHTTPRequestHandler):
                     elif not active(S['players'][t]) and sum(active(p) for p in S['players'].values())>=C['max_players']: err('Смена заполнена.')
                     S['players'][t]['seen']=time.time(); save(); return self.sendj({'token':t,'state':view(t)})
                 if self.path=='/api/action':
-                    msg=action(t,d.get('action'),d); save(); return self.sendj({'state':view(t),'message':msg or ''})
+                    if t not in S['players']: err('Сначала войдите в игру.')
+                    rid=d.get('request_id')
+                    if rid is None:
+                        msg=action(t,d.get('action'),d); save(); return self.sendj({'state':view(t),'message':msg or ''})
+                    if not isinstance(rid,str) or not 1<=len(rid)<=96: err('Неверный ID команды.')
+                    history=S['players'][t].setdefault('requests',{})
+                    fingerprint=hashlib.sha256(json.dumps({k:v for k,v in d.items() if k not in ('token','request_id')},sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+                    if rid in history:
+                        previous=history[rid]
+                        if previous['fingerprint']!=fingerprint: err('ID команды уже использован.')
+                        return self.sendj({'error':previous['message']} if previous['status']==400 else {'state':view(t),'message':previous['message']},previous['status'])
+                    status=200
+                    try: msg=action(t,d.get('action'),d) or ''
+                    except (ValueError,TypeError,KeyError) as e: status=400; msg=str(e) or 'Неверный запрос'
+                    history[rid]={'fingerprint':fingerprint,'status':status,'message':msg}
+                    while len(history)>256: del history[next(iter(history))]
+                    save()
+                    return self.sendj({'error':msg} if status==400 else {'state':view(t),'message':msg},status)
                 return self.sendj({'error':'Не найдено'},404)
         except (ValueError,AssertionError,TypeError,KeyError) as e:
             with LOCK: save()
