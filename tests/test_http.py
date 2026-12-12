@@ -1,0 +1,34 @@
+import concurrent.futures,json,socket,subprocess,sys,tempfile,time,urllib.request,urllib.error
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+with tempfile.TemporaryDirectory() as td:
+ with socket.socket() as s:s.bind(('127.0.0.1',0));port=s.getsockname()[1]
+ p=subprocess.Popen([sys.executable,str(ROOT/'server.py'),'--host','127.0.0.1','--port',str(port),'--db',str(Path(td)/'db')],stdout=subprocess.DEVNULL)
+ url=f'http://127.0.0.1:{port}'
+ version=json.loads((ROOT/'version.json').read_text())['version']
+ def req(path,body=None,t=''):
+  r=urllib.request.Request(url+path,data=None if body is None else json.dumps(body).encode(),headers={'Content-Type':'application/json','X-Player-Token':t})
+  try:
+   with urllib.request.urlopen(r,timeout=2) as res:return res.status,json.load(res)
+  except urllib.error.HTTPError as e:return e.code,json.load(e)
+ def act(t,a,**d):return req('/api/action',{'token':t,'action':a,**d})
+ try:
+  for _ in range(50):
+   try:
+    with urllib.request.urlopen(url,timeout=2) as r:
+     html=r.read().decode();assert 'Посетители' in html and f'<title>uRestaurant {version}</title>' in html and '{{VERSION}}' not in html;assert f'/app.js?v={version}' in html;break
+   except OSError:time.sleep(.1)
+  assert req('/api/version')[1]['version']==version
+  for path,typ,magic in [('/icons/bun.svg','image/svg+xml',b'<svg'),('/audio/tap.wav','audio/wav',b'RIFF')]:
+   with urllib.request.urlopen(url+path,timeout=2) as res:assert res.headers['Content-Type']==typ and res.read().startswith(magic)
+  a=req('/api/join',{'name':'A'})[1];b=req('/api/join',{'name':'B'})[1];ta,tb=a['token'],b['token'];assert a['state']['version']==version;assert a['state']['phase']=='lobby';oid=act(ta,'next_shift')[1]['state']['orders'][0]['id']
+  with concurrent.futures.ThreadPoolExecutor() as ex: codes=list(ex.map(lambda t:act(t,'claim',id=oid)[0],[ta,tb]))
+  assert sorted(codes)==[200,400];winner=ta if codes[0]==200 else tb
+  for k in ['bun','sauce','patty','bun']:assert act(winner,'add',id=oid,ingredient=k)[0]==200
+  assert act(winner,'submit',id=oid)[0]==200
+  assert req('/api/state',t=ta)[1]['completed']==req('/api/state',t=tb)[1]['completed']==1
+  assert act(ta,'pause')[1]['state']['phase']=='paused'
+  sa=req('/api/state',t=ta)[1];time.sleep(.5);sb=req('/api/state',t=tb)[1];assert sa['clock']==sb['clock'] and sa['orders']==sb['orders']
+  assert act(tb,'resume')[1]['state']['phase']=='playing'
+  print('PASS HTTP: two independent sessions, atomic claim, shared completion, visible customer markup')
+ finally:p.terminate();p.wait()

@@ -1,0 +1,297 @@
+{
+  "ingredients": {
+    "bun": {
+      "name": "Половинка булочки",
+      "icon": "🍞",
+      "portion": 50,
+      "unit": "г"
+    },
+    "patty": {
+      "name": "Готовая котлета",
+      "icon": "🥩",
+      "portion": 75,
+      "unit": "г"
+    },
+    "cheese": {
+      "name": "Сыр",
+      "icon": "🧀",
+      "portion": 25,
+      "unit": "г"
+    },
+    "lettuce": {
+      "name": "Салат",
+      "icon": "🥬",
+      "portion": 25,
+      "unit": "г"
+    },
+    "sauce": {
+      "name": "Соус",
+      "icon": "🥫",
+      "portion": 20,
+      "unit": "мл"
+    },
+    "cup": {
+      "name": "Стакан",
+      "icon": "🥤",
+      "portion": 50,
+      "unit": "услов. ед."
+    },
+    "water": {
+      "name": "Вода",
+      "icon": "💧",
+      "portion": 200,
+      "unit": "мл"
+    },
+    "lemon": {
+      "name": "Лимонная основа",
+      "icon": "🍋",
+      "portion": 20,
+      "unit": "мл"
+    },
+    "tea": {
+      "name": "Чайная основа",
+      "icon": "🍵",
+      "portion": 20,
+      "unit": "мл"
+    }
+  },
+  "recipes": {
+    "burger": {
+      "name": "Гамбургер",
+      "icon": "🍔",
+      "ingredients": [
+        "bun",
+        "sauce",
+        "patty",
+        "bun"
+      ],
+      "operations": [],
+      "price": 8,
+      "stage": 0,
+      "category": "food"
+    },
+    "cheese": {
+      "name": "Чизбургер",
+      "icon": "🍔",
+      "ingredients": [
+        "bun",
+        "sauce",
+        "patty",
+        "cheese",
+        "bun"
+      ],
+      "operations": [],
+      "price": 10,
+      "stage": 0,
+      "category": "food"
+    },
+    "salad": {
+      "name": "Салат",
+      "icon": "🥗",
+      "ingredients": [
+        "lettuce",
+        "cheese",
+        "sauce"
+      ],
+      "operations": [],
+      "price": 7,
+      "stage": 0,
+      "category": "food"
+    },
+    "water": {
+      "name": "Вода",
+      "icon": "💧",
+      "ingredients": [
+        "cup",
+        "water"
+      ],
+      "operations": [],
+      "price": 3,
+      "stage": 0,
+      "category": "drink"
+    },
+    "lemonade": {
+      "name": "Лимонад",
+      "icon": "🍋",
+      "ingredients": [
+        "cup",
+        "water",
+        "lemon"
+      ],
+      "operations": [],
+      "price": 5,
+      "stage": 0,
+      "category": "drink"
+    },
+    "tea": {
+      "name": "Холодный чай",
+      "icon": "🧋",
+      "ingredients": [
+        "cup",
+        "water",
+        "tea"
+      ],
+      "operations": [],
+      "price": 5,
+      "stage": 0,
+      "category": "drink"
+    },
+    "hotburger": {
+      "name": "Горячий бургер",
+      "icon": "🍔",
+      "ingredients": [
+        "bun",
+        "sauce",
+        "patty",
+        "cheese",
+        "bun"
+      ],
+      "operations": [
+        "reheat"
+      ],
+      "price": 13,
+      "stage": 2,
+      "category": "food"
+    }
+  },
+  "equipment": {
+    "reheat": {
+      "name": "Плита",
+      "icon": "♨️",
+      "duration": 5,
+      "capacity": 1,
+      "stage": 2,
+      "grace": 6
+    }
+  },
+  "max_players": 6,
+  "shifts": [
+    {
+      "name": "Стажировка",
+      "target": 15,
+      "min": 0,
+      "bonus": 0,
+      "tables": 1,
+      "interval": 3,
+      "wave": 1,
+      "limit": 3,
+      "heat": false,
+      "stock": false,
+      "combo": false,
+      "hints": true
+    },
+    {
+      "name": "Два стола",
+      "target": 35,
+      "min": 50,
+      "bonus": 300,
+      "tables": 2,
+      "interval": 3,
+      "wave": 1,
+      "limit": 5,
+      "heat": false,
+      "stock": false,
+      "combo": true,
+      "hints": true
+    },
+    {
+      "name": "Тихая смена · горячий цех",
+      "target": 25,
+      "min": 50,
+      "bonus": 300,
+      "tables": 2,
+      "interval": 7,
+      "wave": 1,
+      "limit": 4,
+      "heat": true,
+      "stock": true,
+      "combo": true,
+      "hints": true
+    },
+    {
+      "name": "Час пик",
+      "target": 45,
+      "min": 100,
+      "bonus": 300,
+      "tables": 2,
+      "interval": 12,
+      "wave": 4,
+      "limit": 6,
+      "heat": true,
+      "stock": true,
+      "combo": true,
+      "hints": true
+    }
+  ],
+  "rules": {
+    "click_seconds": 1.1,
+    "human_seconds": 4,
+    "queue_seconds": 5,
+    "training_extra": 25,
+    "patience_seconds": 35,
+    "penalty_cents": 500,
+    "min_price_fraction": 0.5,
+    "refill_seconds": 4,
+    "bin_capacity": 8,
+    "training_window": 180,
+    "training_efficiency": 0.7,
+    "training_min_sample": 10,
+    "refill_min_fraction": 0.5
+  },
+  "workplace": {
+    "grids": [
+      [
+        3,
+        4
+      ],
+      [
+        3,
+        5
+      ],
+      [
+        4,
+        5
+      ],
+      [
+        5,
+        5
+      ]
+    ],
+    "grid_prices": [
+      0,
+      60,
+      120,
+      200
+    ],
+    "table_prices": [
+      0,
+      45,
+      100
+    ],
+    "burner_prices": [
+      0,
+      65,
+      120
+    ],
+    "bin_sizes": {
+      "1": [
+        200,
+        500,
+        1000
+      ],
+      "2": [
+        500,
+        1000,
+        2000
+      ],
+      "3": [
+        1000,
+        2000,
+        3000
+      ]
+    },
+    "bin_upgrade_price": 20,
+    "max_burners": 3,
+    "max_tables": 3
+  }
+}

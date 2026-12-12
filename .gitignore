@@ -1,0 +1,28 @@
+# Local player profiles, SQLite databases and session tokens
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.db
+*.db-*
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+# Python / local tools
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.codex-work/
+# Test artifacts / releases
+*.log
+*.zip
+playwright-report/
+test-results/
+reports/local/
+.DS_Store
+Thumbs.db
