@@ -11,7 +11,22 @@ $('sound').onclick=toggleSound;$('menuSound').onclick=toggleSound;$('sound').tex
 let token=localStorage.getItem('ur-token-v4')||'',state=null,queue=[],sending=false,polling=false,selected=null,pointer=false,dirty=false,joined=false,leaving=false;
 function profileUI(){ $('name').required=!token;$('name').placeholder=token?'Сохранённый профиль':'Игровое имя';$('newProfile').hidden=!token;$('joinForm').querySelector('[type=submit]').textContent=token?'Продолжить игру':'Играть';}
 $('newProfile').onclick=()=>{token='';localStorage.removeItem('ur-token-v4');$('name').value='';profileUI();};profileUI();
-async function req(path,body){const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{headers:{'X-Player-Token':token},cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка');return d;}
+let requestCounter=0;
+const requestPrefix=Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16).padStart(8,'0')).join('');
+function requestId(){return requestPrefix+'-'+(++requestCounter);}
+async function req(path,body){
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3500);
+    try{
+        const r=await fetch(path,{...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{headers:{'X-Player-Token':token},cache:'no-store'}),signal:controller.signal});
+        const d=await r.json();if(!r.ok){const e=Error(d.error||'Ошибка');e.permanent=r.status>=400&&r.status<500;throw e;}return d;
+    }finally{clearTimeout(timer);}
+}
+async function sendAction(d){
+    for(let i=0;;i++){
+        try{return await req('/api/action',d);}
+        catch(e){if(e.permanent||i>=2)throw e;tell('Повтор команды · восстановление связи…');await new Promise(r=>setTimeout(r,300*(i+1)));}
+    }
+}
 function tell(s){$('status').textContent=s;}
 const iconMap={'🍞':'bun','🥩':'patty','🧀':'cheese','🥬':'lettuce','🥫':'sauce','🥤':'cup','💧':'water','🍋':'lemon','🍵':'tea','🍔':'burger','🥗':'salad','🧋':'icedtea','♨️':'heat','♨':'heat','👤':'guest','📖':'book','⏳':'clock'};
 function art(k){return `<img class="food-icon" src="/icons/${k}.svg" alt="" draggable="false">`;}
@@ -21,13 +36,13 @@ function html(id,s){s=icons(s);const e=$(id);if(e.dataset.mark!==s){e.innerHTML=
 function sync(s){const now=new Map();for(const o of s.orders){if(o.owner===s.me){now.set(o.id,o.status);if(['ready','overdue'].includes(o.status)&&heard.get(o.id)!==o.status)beep(o.status==='ready'?880:190,.24);}}heard=now;state=s;if(pointer){dirty=true;return;}render();}
 async function join(name){try{const d=await req('/api/join',{name,token});token=d.token;localStorage.setItem('ur-token-v4',token);joined=true;$('join').hidden=true;sync(d.state);tell('Общая кухня · подключено');}catch(e){$('joinError').textContent=e.message;}}
 $('joinForm').addEventListener('submit',e=>{e.preventDefault();join($('name').value)});
-async function leave(change=false,exit=false){if(leaving)return;leaving=true;$('menuError').textContent='';try{while(sending||polling)await new Promise(r=>setTimeout(r,20));if(joined)await req('/api/action',{token,action:'leave'});joined=false;queue=[];if(change){token='';localStorage.removeItem('ur-token-v4');}state=null;selected=null;layoutSelected=null;$('menu').hidden=true;$('join').hidden=false;$('result').hidden=true;profileUI();if(exit){$('joinError').textContent='Сеанс завершён. Теперь можно закрыть вкладку.';}else $('joinError').textContent='';}catch(e){$('menuError').textContent=e.message;tell(e.message);}finally{leaving=false;}}
+async function leave(change=false,exit=false){if(leaving)return;leaving=true;$('menuError').textContent='';try{while(sending||polling)await new Promise(r=>setTimeout(r,20));if(joined)await sendAction({token,action:'leave',request_id:requestId()});joined=false;queue=[];if(change){token='';localStorage.removeItem('ur-token-v4');}state=null;selected=null;layoutSelected=null;$('menu').hidden=true;$('join').hidden=false;$('result').hidden=true;profileUI();if(exit){$('joinError').textContent='Сеанс завершён. Теперь можно закрыть вкладку.';}else $('joinError').textContent='';}catch(e){$('menuError').textContent=e.message;tell(e.message);}finally{leaving=false;}}
 $('menuBtn').onclick=()=>{if(!joined)return;$('menu').hidden=false;$('menuNote').textContent=state?.result?'Лобби команды':'Пауза для всей команды';if(state&&!state.result&&!state.paused)act('pause');};
 $('continueGame').onclick=()=>{$('menu').hidden=true;if(state?.paused&&!state.result)act('resume');};
 $('leaveGame').onclick=()=>leave(false);$('exitGame').onclick=()=>leave(false,true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&joined){if($('menu').hidden)$('menuBtn').click();else $('continueGame').click();}});
-function act(action,data={}){if(!joined||leaving)return;queue.push({action,...data});drain();}
-async function drain(){if(sending)return;sending=true;try{while(polling)await new Promise(r=>setTimeout(r,10));while(queue.length&&joined){const d=queue.shift();try{const a=await req('/api/action',{token,...d});if(d.action==='claim')selected=d.id;sync(a.state);if(a.message)tell(a.message);if(d.action==='submit')beep(a.message?.includes('Неверный')?200:660);else if(d.action==='refill')beep(400);else if(d.action==='add')beep(480,.05);}catch(e){tell(e.message);}}}finally{sending=false;}}
+function act(action,data={}){if(!joined||leaving)return;queue.push({action,...data,request_id:requestId()});drain();}
+async function drain(){if(sending)return;sending=true;try{while(polling)await new Promise(r=>setTimeout(r,10));while(queue.length&&joined&&!leaving){const d=queue[0];try{const a=await sendAction({token,...d});queue.shift();if(d.action==='claim')selected=d.id;sync(a.state);if(a.message)tell(a.message);if(d.action==='submit')beep(a.message?.includes('Неверный')?200:660);else if(d.action==='refill')beep(400);else if(d.action==='add')beep(480,.05);}catch(e){if(e.permanent){queue.shift();tell(e.message);}else{tell('Связь потеряна · команда сохранена, повтор после восстановления');break;}}}}finally{sending=false;}}
 async function poll(){if(!joined||leaving||sending||polling||queue.length)return;polling=true;try{const d=await req('/api/state');if(joined)sync(d);}catch(e){tell('Связь: '+e.message);}finally{polling=false;}}
 // Keep pointer target alive until click dispatch; action queue never drops a click merely because a request is running.
 $('game').addEventListener('pointerdown',()=>{pointer=true});window.addEventListener('pointerup',()=>{setTimeout(()=>{pointer=false;if(dirty){dirty=false;render();}},0)});window.addEventListener('pointercancel',()=>{pointer=false;if(dirty){dirty=false;render();}});
@@ -52,7 +67,7 @@ if(s.result){const w=s.workplace,[rr,cc]=c.workplace.grids[w.grid];const setup=s
 else if(s.paused)html('result',`<div class="result-box lobby"><small>ОБЩАЯ ПАУЗА</small><h1>Смена приостановлена</h1><p>Все игровые таймеры остановлены: посетители, цены, нагрев и пополнение запасов.</p><div class="lobby-team">${s.players.map(p=>esc(p.name)).join(' · ')}</div><button data-action="resume">Продолжить смену всей командой</button></div>`);
 }
 $('game').addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b||b.disabled)return;const a=b.dataset.action;if(a==='leave_lobby'){leave(false);return;}if(a==='layout_cell'){const k=b.dataset.key,old=layoutSelected;if(!old||old===k){layoutSelected=old===k?null:k||null;render();return;}const l=JSON.parse(JSON.stringify(state.workplace.layout)),first=l[old],pos={row:first.row,col:first.col};first.row=Number(b.dataset.row);first.col=Number(b.dataset.col);if(k){l[k].row=pos.row;l[k].col=pos.col;}layoutSelected=null;act('layout',{layout:l});return;}if(a==='upgrade'){act('upgrade',{kind:b.dataset.kind});return;}if(a==='buy_bin'){act('upgrade',{kind:'bin',ingredient:b.dataset.key,width:Number(b.dataset.width),depth:Number(b.dataset.depth)});return;}if(a==='select'){selected=Number(b.dataset.id);render();return;}const d={};if(b.dataset.id)d.id=Number(b.dataset.id);else if(selected!==null)d.id=selected;if(b.dataset.ingredient)d.ingredient=b.dataset.ingredient;act(a,d);});
-setInterval(poll,250);
+setInterval(()=>{if(joined&&!leaving&&queue.length&&!sending)drain();else poll();},250);
 
 let drag=null,suppressClickUntil=0;const game=$('game');
 game.addEventListener('pointerdown',e=>{suppressClickUntil=0;const b=e.target.closest('.ingredient[data-action="add"]');if(!b||b.disabled||e.button!==0)return;drag={x:e.clientX,y:e.clientY,k:b.dataset.ingredient,b,active:false,scroll:$('ingredients').scrollTop};});
