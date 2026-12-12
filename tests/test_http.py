@@ -24,11 +24,18 @@ with tempfile.TemporaryDirectory() as td:
   a=req('/api/join',{'name':'A'})[1];b=req('/api/join',{'name':'B'})[1];ta,tb=a['token'],b['token'];assert a['state']['version']==version;assert a['state']['phase']=='lobby';oid=act(ta,'next_shift')[1]['state']['orders'][0]['id']
   with concurrent.futures.ThreadPoolExecutor() as ex: codes=list(ex.map(lambda t:act(t,'claim',id=oid)[0],[ta,tb]))
   assert sorted(codes)==[200,400];winner=ta if codes[0]==200 else tb
-  for k in ['bun','sauce','patty','bun']:assert act(winner,'add',id=oid,ingredient=k)[0]==200
-  assert act(winner,'submit',id=oid)[0]==200
+  for i,k in enumerate(['bun','sauce','patty','bun']):
+   args={'id':oid,'ingredient':k,'request_id':f'add-{i}'}
+   assert act(winner,'add',**args)[0]==200
+   assert act(winner,'add',**args)[0]==200
+   assert len(next(o for o in req('/api/state',t=winner)[1]['orders'] if o['id']==oid)['stack'])==i+1
+  assert act(winner,'add',id=oid,ingredient='sauce',request_id='add-0')[0]==400
+  with concurrent.futures.ThreadPoolExecutor() as ex:
+   assert list(ex.map(lambda _:act(winner,'submit',id=oid,request_id='submit-1')[0],range(2)))==[200,200]
+  assert act(winner,'submit',id=oid,request_id='submit-1')[0]==200
   assert req('/api/state',t=ta)[1]['completed']==req('/api/state',t=tb)[1]['completed']==1
   assert act(ta,'pause')[1]['state']['phase']=='paused'
   sa=req('/api/state',t=ta)[1];time.sleep(.5);sb=req('/api/state',t=tb)[1];assert sa['clock']==sb['clock'] and sa['orders']==sb['orders']
   assert act(tb,'resume')[1]['state']['phase']=='playing'
-  print('PASS HTTP: two independent sessions, atomic claim, shared completion, visible customer markup')
+  print('PASS HTTP: two independent sessions, atomic claim, shared completion, visible customer markup, duplicate add/submit and conflicting IDs')
  finally:p.terminate();p.wait()
