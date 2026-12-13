@@ -26,3 +26,5 @@ test-results/
 reports/local/
 .DS_Store
 Thumbs.db
+# User-imported audio: never commit
+/local_audio/
