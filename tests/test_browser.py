@@ -15,12 +15,26 @@ with tempfile.TemporaryDirectory() as td:
    a=b.new_context(viewport={'width':1200,'height':675}).new_page(); m=b.new_context(viewport={'width':844,'height':390},has_touch=True,is_mobile=True).new_page()
    for page,name in [(a,'Анна'),(m,'Борис')]:
     page.goto(url);page.locator('#name').fill(name);page.locator('#joinForm button[type=submit]').click();page.wait_for_selector('#join',state='hidden')
-   a.locator('[data-action=next_shift]').click();a.wait_for_selector('.customer.hint');assert m.locator('.customer svg').count()>=1
-   a.locator('.customer:not([disabled])').first.click();a.wait_for_selector('.table.selected');a.wait_for_selector('.bin.hint [data-ingredient="bun"]')
-   # Rapid physical pointer clicks while HTTP queue is busy; verify every ingredient is retained in order.
+   a.locator('[data-action=next_shift]').click();a.wait_for_selector('.customer.hint');m.wait_for_selector('.customer svg')
+   a.locator('.customer:not([disabled])').first.click();a.wait_for_selector('.table.selected');a.wait_for_selector('.bin.hint .ingredient[data-ingredient="bun"]')
+   # Record real button identities and positions before starting the rapid sequence.
+   a.evaluate("""() => {window.qaIngredientNodes = Array.from(document.querySelectorAll('#ingredients .ingredient'));}""")
+   a.wait_for_timeout(600)
+   assert a.evaluate("window.qaIngredientNodes.every(n => n.isConnected)"), 'Ingredient nodes replaced during polling'
+   points={}
+   for k in ['bun','sauce','patty']:
+    button=a.locator(f'#ingredients .ingredient[data-ingredient="{k}"]')
+    button.wait_for(state='visible')
+    assert button.is_enabled(), f'Ingredient {k} disabled before sequence'
+    box=button.bounding_box()
+    assert box is not None, f'Ingredient {k} has no visible bounding box'
+    points[k]=(box['x']+box['width']/2,box['y']+box['height']/2)
+   # No locator retries between these physical pointer clicks.
    for k in ['bun','sauce','patty','bun']:
-    box=a.locator(f'[data-ingredient="{k}"]').bounding_box();a.mouse.click(box['x']+box['width']/2,box['y']+box['height']/2)
+    a.mouse.click(*points[k])
    a.wait_for_function("document.querySelectorAll('#recipe .step.done').length===4")
+   assert a.evaluate("window.qaIngredientNodes.every(n => n.isConnected)"), 'Ingredient nodes replaced during recipe updates'
+   print('PASS rapid clicks: 4/4; ingredient DOM identity preserved',flush=True)
    a.locator('[data-action="submit"]').click();a.wait_for_function("document.querySelector('#summary').textContent.includes('✓ 1')")
    m.wait_for_function("document.querySelector('#summary').textContent.includes('✓ 1')")
    a.locator('#pause').click();m.wait_for_selector('#result:visible');assert 'Пауза' in m.locator('#result').inner_text() or 'приостановлена' in m.locator('#result').inner_text();m.locator('[data-action=resume]').click();a.wait_for_selector('#result',state='hidden')
