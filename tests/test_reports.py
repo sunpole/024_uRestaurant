@@ -40,6 +40,20 @@ class Reports(unittest.TestCase):
         data["checks"].pop(3)
         self.assertIn("RESULT: PASS 5/5", reports.compact(data))
 
+    def test_failure_detail_is_allowlisted(self):
+        output = 'UQA_STAGE: rapid-clicks\n  File "C:\\private\\tests\\test_browser.py", line 23, in <module>\nTypeError: PRIVATE_TOKEN\n'
+        detail = reports.failure_detail("browser", output)
+        self.assertEqual(detail, {"line": 23, "exception": "TypeError", "stage": "rapid-clicks"})
+        data = summary()
+        data["status"] = "FAIL"
+        data["checks"][4].update(status="FAIL", **detail)
+        body = reports.compact(data)
+        self.assertIn("at=test_browser.py:23", body)
+        self.assertIn("exception=TypeError", body)
+        self.assertIn("stage=rapid-clicks", body)
+        self.assertNotIn("PRIVATE_TOKEN", body)
+        self.assertNotIn("private", body)
+
     def test_diagnostics(self):
         self.assertEqual(reports.diagnostic("FAIL", "ModuleNotFoundError: private"), "missing-dependency")
         self.assertEqual(reports.diagnostic("FAIL", "secret", timed_out=True), "timeout")
