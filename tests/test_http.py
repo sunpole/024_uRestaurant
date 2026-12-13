@@ -1,6 +1,23 @@
 import concurrent.futures,json,socket,subprocess,sys,tempfile,time,urllib.request,urllib.error
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+from uAudioPack import KEYS, import_pack, load_local
+import io,wave,zipfile
+with tempfile.TemporaryDirectory() as td:
+ root=Path(td); data=io.BytesIO()
+ with wave.open(data,'wb') as w:
+  w.setnchannels(1);w.setsampwidth(2);w.setframerate(48000);w.writeframes(b'\x00\x00'*480)
+ archive=root/'test.zip'
+ with zipfile.ZipFile(archive,'w') as z:
+  for key in KEYS:z.writestr('game_48k_16bit/'+key+'.wav',data.getvalue())
+ assert import_pack(root,archive)==12 and len(load_local(root))==12
+ with zipfile.ZipFile(archive,'w') as z:z.writestr('invalid.wav',b'bad')
+ try:import_pack(root,archive)
+ except ValueError:pass
+ else:raise AssertionError('Invalid pack accepted')
+ assert len(load_local(root))==12
+ print('PASS audio pack import, rejection and preservation')
 with tempfile.TemporaryDirectory() as td:
  with socket.socket() as s:s.bind(('127.0.0.1',0));port=s.getsockname()[1]
  p=subprocess.Popen([sys.executable,str(ROOT/'server.py'),'--host','127.0.0.1','--port',str(port),'--db',str(Path(td)/'db')],stdout=subprocess.DEVNULL)
@@ -21,6 +38,9 @@ with tempfile.TemporaryDirectory() as td:
   assert req('/api/version')[1]['version']==version
   for path,typ,magic in [('/icons/bun.svg','image/svg+xml',b'<svg'),('/audio/tap.wav','audio/wav',b'RIFF')]:
    with urllib.request.urlopen(url+path,timeout=2) as res:assert res.headers['Content-Type']==typ and res.read().startswith(magic)
+  for key in KEYS:
+   with urllib.request.urlopen(url+'/audio/pack_'+key+'.wav',timeout=2) as res:assert res.headers['Content-Type']=='audio/wav' and res.read().startswith(b'RIFF')
+  print('PASS audio HTTP 12/12')
   a=req('/api/join',{'name':'A'})[1];b=req('/api/join',{'name':'B'})[1];ta,tb=a['token'],b['token'];assert a['state']['version']==version;assert a['state']['phase']=='lobby';oid=act(ta,'next_shift')[1]['state']['orders'][0]['id']
   with concurrent.futures.ThreadPoolExecutor() as ex: codes=list(ex.map(lambda t:act(t,'claim',id=oid)[0],[ta,tb]))
   assert sorted(codes)==[200,400];winner=ta if codes[0]==200 else tb
