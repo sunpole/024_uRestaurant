@@ -45,9 +45,9 @@ def compact(summary):
     checks = summary.get("checks", [])
     expected = NAMES if mode == "full" else NAMES[:4]
     # Legacy reports have no reports-test entry; never silently upgrade their coverage.
-    if mode == "full" and not any(c.get("name") == "reports" for c in checks):
+    if mode == "full" and summary.get("schema") != 2:
         expected = ("game", "http", "javascript", "browser", "reconnect")
-    elif mode == "quick" and not any(c.get("name") == "reports" for c in checks):
+    elif mode == "quick" and summary.get("schema") != 2:
         expected = NAMES[:3]
     rows = []
     statuses = []
@@ -89,7 +89,8 @@ def publish_report(folder):
     folder = Path(folder)
     marker = folder / "github-published.json"
     if marker.is_file():
-        return "ALREADY_SENT"
+        state = json.loads(marker.read_text(encoding="utf-8")).get("status")
+        return "ALREADY_SENT" if state == "SENT" else "UNKNOWN_TIMEOUT"
     gh = shutil.which("gh")
     if not gh:
         return "GH_NOT_INSTALLED"
@@ -102,6 +103,7 @@ def publish_report(folder):
             env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             encoding="utf-8", errors="replace", timeout=35)
     except subprocess.TimeoutExpired:
+        marker.write_text(json.dumps({"issue": ISSUE_URL, "status": "UNKNOWN_TIMEOUT"}), encoding="utf-8")
         return "UNKNOWN_TIMEOUT"
     except OSError:
         return "GH_UNAVAILABLE"
