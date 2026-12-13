@@ -16,6 +16,7 @@ import urllib.request
 import webbrowser
 from uqa_reports import compact, diagnostic, failure_detail, latest_report, load_report, publish_report, ISSUE_URL
 from uqa_update import update_checkout
+from uAudioPack import import_pack, load_local
 
 ROOT = Path(__file__).resolve().parent
 REPORTS = ROOT / "reports" / "local"
@@ -104,7 +105,7 @@ def run_qa(mode, emit=print, on_report=None):
 
 def gui():
     import tkinter as tk
-    from tkinter import ttk, messagebox
+    from tkinter import ttk, messagebox, filedialog
 
     root = tk.Tk()
     root.title(f"uRestaurant {VERSION} | uLauncher")
@@ -125,12 +126,14 @@ def gui():
     status = tk.StringVar(value="Сервер остановлен")
     qa_status = tk.StringVar(value="uQA: ожидание")
     report_status = tk.StringVar(value="Отчёт: сохранён локально" if report_folder else "Отчёт: нет")
+    audio_status = tk.StringVar(value="Звуки: 12/12" if load_local(ROOT) else "Звуки: стандартные (импортируйте ZIP)")
     body = ttk.Frame(root, padding=12)
     body.pack(fill="both", expand=True)
     ttk.Label(body, text=f"uRestaurant {VERSION}", font=("Segoe UI", 19, "bold")).pack(anchor="w")
     ttk.Label(body, textvariable=status).pack(anchor="w", pady=(5, 0))
     ttk.Label(body, textvariable=qa_status).pack(anchor="w")
     ttk.Label(body, textvariable=report_status).pack(anchor="w")
+    ttk.Label(body, textvariable=audio_status).pack(anchor="w")
     row = ttk.Frame(body)
     row.pack(fill="x", pady=8)
     qa_row = ttk.Frame(body)
@@ -158,6 +161,7 @@ def gui():
         quick_button.configure(state="disabled" if busy else "normal")
         full_button.configure(state="disabled" if busy else "normal")
         update_button.configure(state="disabled" if busy or running else "normal")
+        audio_button.configure(state="disabled" if busy or running else "normal")
         copy_button.configure(state="normal" if report_folder and not busy else "disabled")
         publish_button.configure(state="normal" if report_folder and not busy else "disabled")
         auto_button.configure(state="disabled" if busy else "normal")
@@ -310,6 +314,25 @@ def gui():
                 messages.put(("update", "failed"))
         threading.Thread(target=worker, daemon=True).start()
 
+    def choose_audio():
+        if busy or (server is not None and server.poll() is None):
+            return
+        name = "uRestaurant_Audio_1.0.zip"
+        candidates = [Path.home() / "Downloads" / name, Path(r"E:\!CODE_CLUB\uAudio") / name, ROOT / name]
+        found = next((p for p in candidates if p.is_file()), None)
+        if found and messagebox.askyesno("Импорт звуков", "Использовать найденный архив?\n" + str(found)):
+            source = found
+        else:
+            source = filedialog.askopenfilename(title="Выберите uRestaurant_Audio_1.0.zip", filetypes=[("ZIP", "*.zip")])
+        if not source:
+            return
+        try:
+            count = import_pack(ROOT, source)
+            audio_status.set(f"Звуки: {count}/12")
+            log(f"AUDIO IMPORT PASS {count}/12 (local only)")
+        except Exception as exc:
+            messagebox.showerror("Импорт звуков", str(exc))
+
     def open_reports():
         REPORTS.mkdir(parents=True, exist_ok=True)
         if os.name == "nt":
@@ -385,6 +408,8 @@ def gui():
     full_button = ttk.Button(qa_row, text="uQA · полный", command=lambda: start_qa("full"))
     full_button.pack(side="left", padx=5)
     ttk.Button(qa_row, text="Папка отчётов", command=open_reports).pack(side="left", padx=5)
+    audio_button = ttk.Button(qa_row, text="Импортировать звуки", command=choose_audio)
+    audio_button.pack(side="left", padx=5)
     copy_button = ttk.Button(report_row, text="Копировать отчёт", command=copy_report)
     copy_button.pack(side="left", padx=(0, 5))
     publish_button = ttk.Button(report_row, text="Отправить в GitHub", command=send_report)
