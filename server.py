@@ -2,7 +2,9 @@ import json, sqlite3, time, secrets, threading, argparse, socket, hashlib, math
 from pathlib import Path
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse
+from uAudioPack import KEYS as AUDIO_KEYS, FALLBACK as AUDIO_FALLBACK, load_local
 ROOT=Path(__file__).resolve().parent
+LOCAL_AUDIO=load_local(ROOT)
 RELEASE=json.loads((ROOT/'version.json').read_text(encoding='utf-8'))
 VERSION=RELEASE['version']
 C=json.loads((ROOT/'content/game.json').read_text(encoding='utf-8')); R=C['recipes']; E=C['equipment']; RULE=C['rules']; SH=C['shifts']
@@ -227,6 +229,12 @@ class Handler(BaseHTTPRequestHandler):
                 t=self.headers.get('X-Player-Token','')
                 if t not in S['players']: return self.sendj({'error':'Войдите в игру.'},401)
                 tick(); S['players'][t]['seen']=time.time(); save(); return self.sendj(view(t))
+        if u.path.startswith('/audio/pack_') and u.path.endswith('.wav'):
+            key=u.path[len('/audio/pack_'):-4]
+            if key not in AUDIO_KEYS:return self.send_error(404)
+            b=LOCAL_AUDIO.get(key)
+            if b is None:b=(ROOT/'web'/'audio'/(AUDIO_FALLBACK[key]+'.wav')).read_bytes()
+            self.send_response(200); self.send_header('Content-Type','audio/wav'); self.send_header('Cache-Control','no-store'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b); return
         paths={'/':'index.html','/app.js':'app.js','/style.css':'style.css'}
         if u.path not in paths:
             for folder,ext in [('icons','.svg'),('audio','.wav')]:
