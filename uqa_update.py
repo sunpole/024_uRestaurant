@@ -46,7 +46,7 @@ def update_checkout(root, emit=print):
         compile(git("show", f"{target}:{path}"), path, "exec")
     if git("status", "--porcelain") or git("rev-parse", "HEAD") != before or git("branch", "--show-current") != branch:
         raise RuntimeError("Checkout changed during update")
-    git("merge", "--ff-only", target)
+    git("merge", "--ff-only", "--no-overwrite-ignore", target)
     if git("rev-parse", "HEAD") != target:
         raise RuntimeError("Unexpected update result")
     emit(f"UPDATE: {before[:8]} -> {target[:8]} | {manifest['version']}")
