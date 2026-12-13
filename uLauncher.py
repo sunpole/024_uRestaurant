@@ -14,7 +14,7 @@ import threading
 import time
 import urllib.request
 import webbrowser
-from uqa_reports import compact, diagnostic, latest_report, load_report, publish_report, ISSUE_URL
+from uqa_reports import compact, diagnostic, failure_detail, latest_report, load_report, publish_report, ISSUE_URL
 from uqa_update import update_checkout
 
 ROOT = Path(__file__).resolve().parent
@@ -87,6 +87,8 @@ def run_qa(mode, emit=print, on_report=None):
         count = re.search(r"Ran (\d+) tests? in ", output)
         if name in ("game", "reports") and count:
             check["tests"] = int(count.group(1))
+        if status != "PASS":
+            check.update(failure_detail(name, output))
         summary["checks"].append(check)
         emit(output.rstrip())
         emit(f"=== {name.upper()} {status} ===")
