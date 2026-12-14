@@ -16,7 +16,7 @@ import urllib.request
 import webbrowser
 from uqa_reports import compact, diagnostic, failure_detail, latest_report, load_report, publish_report, ISSUE_URL
 from uqa_update import update_checkout
-from uAudioPack import import_pack, load_local
+from uAudioPack import import_pack, load_local, sync_github
 
 ROOT = Path(__file__).resolve().parent
 REPORTS = ROOT / "reports" / "local"
@@ -162,6 +162,7 @@ def gui():
         full_button.configure(state="disabled" if busy else "normal")
         update_button.configure(state="disabled" if busy or running else "normal")
         audio_button.configure(state="disabled" if busy or running else "normal")
+        audio_sync_button.configure(state="disabled" if busy or running else "normal")
         copy_button.configure(state="normal" if report_folder and not busy else "disabled")
         publish_button.configure(state="normal" if report_folder and not busy else "disabled")
         auto_button.configure(state="disabled" if busy else "normal")
@@ -314,6 +315,24 @@ def gui():
                 messages.put(("update", "failed"))
         threading.Thread(target=worker, daemon=True).start()
 
+    def sync_audio():
+        nonlocal busy
+        if busy or (server is not None and server.poll() is None):
+            return
+        if load_local(ROOT):
+            audio_status.set("Звуки: 12/12")
+            return
+        busy = True
+        audio_status.set("Звуки: загрузка из GitHub…")
+        refresh()
+        def worker():
+            try:
+                result = sync_github(ROOT)
+            except Exception:
+                result = "SYNC_FAILED"
+            messages.put(("audio_sync", result))
+        threading.Thread(target=worker, daemon=True).start()
+
     def choose_audio():
         if busy or (server is not None and server.poll() is None):
             return
@@ -369,6 +388,16 @@ def gui():
                             return
                     status.set("Обновлений нет" if value == "current" else "Обновление не выполнено — см. журнал")
                     refresh()
+                    if value == "current" and not load_local(ROOT):
+                        sync_audio()
+                elif kind == "audio_sync":
+                    busy = False
+                    if value in ("LOCAL", "DOWNLOADED"):
+                        audio_status.set("Звуки: 12/12 · готовы")
+                    else:
+                        audio_status.set("Звуки: стандартные · GitHub недоступен")
+                    log("AUDIO SYNC: " + value)
+                    refresh()
                 elif kind == "idle":
                     busy = False
                     refresh()
@@ -410,6 +439,8 @@ def gui():
     ttk.Button(qa_row, text="Папка отчётов", command=open_reports).pack(side="left", padx=5)
     audio_button = ttk.Button(qa_row, text="Импортировать звуки", command=choose_audio)
     audio_button.pack(side="left", padx=5)
+    audio_sync_button = ttk.Button(qa_row, text="Звуки из GitHub", command=sync_audio)
+    audio_sync_button.pack(side="left", padx=5)
     copy_button = ttk.Button(report_row, text="Копировать отчёт", command=copy_report)
     copy_button.pack(side="left", padx=(0, 5))
     publish_button = ttk.Button(report_row, text="Отправить в GitHub", command=send_report)
@@ -421,6 +452,8 @@ def gui():
     root.protocol("WM_DELETE_WINDOW", close)
     refresh()
     root.after(100, pump)
+    if not load_local(ROOT):
+        root.after(250, sync_audio)
     root.mainloop()
 
 
