@@ -10,6 +10,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import uqa_reports as reports
 import uqa_update as updater
+from uLauncher import primary_state
 
 
 def summary():
@@ -85,6 +86,15 @@ class Reports(unittest.TestCase):
                 self.assertEqual(run.call_count, 1)
 
 
+class LauncherState(unittest.TestCase):
+    def test_primary_action(self):
+        self.assertEqual(primary_state(False, True, False, True), ("Обновление…", False))
+        self.assertEqual(primary_state(False, False, True, False), ("Играть", True))
+        self.assertEqual(primary_state(False, False, False, False), ("Проверить снова", True))
+        self.assertEqual(primary_state(True, False, True, False), ("Остановить игру", True))
+        self.assertEqual(primary_state(False, True, True, False), ("Выполняется операция…", False))
+
+
 class Update(unittest.TestCase):
     def test_real_local_git_fast_forward_and_refusals(self):
         # A temporary local repository acts as the remote; no internet or live project changes.
@@ -116,7 +126,9 @@ class Update(unittest.TestCase):
                 (upstream / "uLauncher.py").write_text("VALUE = 2\n", encoding="utf-8")
                 git(upstream, "add", "uLauncher.py")
                 git(upstream, "commit", "-m", "update launcher")
-                self.assertTrue(updater.update_checkout(client, lambda _: None))
+                phases = []
+                self.assertTrue(updater.update_checkout(client, lambda _: None, phase=phases.append))
+                self.assertEqual(len(phases), 3)
                 self.assertEqual((client / "uLauncher.py").read_text(), "VALUE = 2\n")
                 self.assertEqual(db.read_bytes(), b"keep unchanged")
                 (client / "server.py").write_text("LOCAL = 1\n")
