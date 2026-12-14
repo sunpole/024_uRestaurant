@@ -84,3 +84,21 @@ def find_local_pack(root, folders=None):
             except (OSError, ValueError, EOFError, RuntimeError, wave.Error, zipfile.BadZipFile):
                 continue
     return "NOT_FOUND"
+
+
+def load_bundled(root):
+    """Use only the complete bundled original pack, never a partial mix."""
+    folder = Path(root) / "web" / "audio" / "original"
+    try:
+        result = {}
+        for key in KEYS:
+            path = folder / (key + ".wav")
+            if path.stat().st_size > MAX_BYTES:
+                return {}
+            result[key] = validate(path.read_bytes())
+        return result
+    except (OSError, ValueError, EOFError, RuntimeError, wave.Error):
+        return {}
+
+def active_pack(root):
+    return load_bundled(root) or load_local(root)
