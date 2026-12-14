@@ -147,3 +147,62 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--focus);outline-
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
+
+/* 0.5.10 — Main Lobby: restaurant identity, saved profile, real ranking. */
+#join{background:radial-gradient(ellipse at 18% 0%,var(--brand),transparent 65%),var(--night)}
+#join .start-lobby{width:min(1120px,calc(100% - 32px));grid-template-columns:minmax(290px,.85fr) minmax(0,1.35fr);gap:var(--space-4);padding:4px;align-items:stretch}
+#join .start-lobby form{background:var(--paper);border:1px solid var(--border);border-radius:var(--radius-lg);padding:var(--space-6);justify-content:flex-start;gap:var(--space-2)}
+.lobby-brand{display:flex;align-items:center;gap:var(--space-3);min-width:0}
+.lobby-emblem{width:48px;height:48px;display:grid;place-items:center;flex:none;background:var(--brand);color:var(--gold);border-radius:var(--radius-md)}
+.lobby-emblem svg{width:34px;height:34px}
+.lobby-brand small,.rank-heading small{font-size:10px;font-weight:800;letter-spacing:.08em;color:var(--muted)}
+#join .lobby-brand h1{font-size:clamp(23px,3vw,34px);overflow-wrap:anywhere;letter-spacing:-.7px}
+#join .start-lobby form .lobby-tagline{font-size:var(--text-sm)}
+#join .start-art{padding:10px;background:var(--panel);border-radius:var(--radius-md);margin:2px 0}
+#join .start-art .food-icon{width:54px;height:54px}
+#join .start-lobby form [type=submit]{font-size:var(--text-lg);font-weight:800;min-height:48px;background:var(--primary)}
+#join .start-lobby form [hidden]{display:none}
+#join .start-lobby form #cancelProfile{background:var(--panel);color:var(--brand);border:1px solid var(--border);box-shadow:none;font-size:var(--text-sm)}
+.saved-profile{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md);padding:var(--space-3);min-width:0}
+.profile-title{display:flex;gap:8px;align-items:center;min-width:0}
+.profile-title>div{flex:1;min-width:0}
+.profile-title strong{display:block;color:var(--brand);font-size:var(--text-md);overflow-wrap:anywhere}
+.profile-title small,.profile-stats small,.profile-progress small{font-size:11px;color:var(--muted);display:block}
+.profile-avatar{display:grid;place-items:center;width:34px;height:34px;flex:none;background:var(--brand);color:var(--on-dark);border-radius:50%;font-weight:800}
+.profile-rank{color:var(--gold-dark);font-weight:800;white-space:nowrap}
+.profile-stats{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:6px;padding:8px 0;margin-top:8px;border-block:1px solid var(--line)}
+.profile-stats b{display:block;font-variant-numeric:tabular-nums;font-size:var(--text-sm);overflow-wrap:anywhere}
+.profile-stats>div:last-child b{color:var(--success)}
+.profile-achievements{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px;font-size:11px;color:var(--muted)}
+.profile-achievements span{padding:2px 5px;background:var(--success-fill);color:var(--success);border-radius:4px;font-weight:700}
+.profile-progress{margin-top:7px}.profile-progress progress{width:100%;height:8px;display:block;accent-color:var(--primary);margin-top:4px}
+#join .profile-note{font-size:12px;color:var(--muted)}
+#join .ranking-panel{padding:var(--space-6);border:1px solid var(--border);background:var(--surface)}
+.rank-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.rank-heading h2{font-size:24px;margin-top:4px}
+.lobby-connection{font-size:11px;color:var(--muted);white-space:nowrap}
+.lobby-connection.connected{color:var(--success);font-weight:700}
+#join .rank-scroll{max-height:min(480px,65vh);min-height:0}
+.rank-badge{display:inline-grid;place-items:center;min-width:25px;height:25px;border-radius:6px;background:var(--panel);color:var(--muted);font-weight:800}
+.rank-badge.rank-1{background:var(--gold-fill);color:var(--gold-dark)}
+.rank-badge.rank-2{background:var(--success-fill);color:var(--brand)}
+.rank-badge.rank-3{background:var(--warning-fill);color:var(--warning)}
+.ranking-table tbody tr.rank-self{background:var(--success-fill);box-shadow:inset 3px 0 var(--primary)}
+#join .rank-caption{margin-bottom:var(--space-3)}
+@media(orientation:landscape) and (max-height:560px){
+ #join .start-lobby{width:calc(100% - 12px);max-height:calc(100% - 8px);grid-template-columns:minmax(220px,39%) minmax(0,1fr);gap:8px;padding:2px}
+ #join .start-lobby form,#join .ranking-panel{padding:10px;gap:4px}
+ .lobby-emblem{width:32px;height:32px}.lobby-emblem svg{width:23px;height:23px}
+ .lobby-brand{gap:6px}.lobby-brand small,.rank-heading small{font-size:9px}
+ #join .lobby-brand h1{font-size:23px}
+ #join .start-art{padding:4px;margin:0}#join .start-art .food-icon{width:30px;height:30px}
+ #join .start-lobby form:has(#savedProfile:not([hidden])) .start-art{display:none}
+ #join .start-lobby form [type=submit]{font-size:16px;min-height:44px}
+ #join .start-lobby form #newProfile,#join .start-lobby form #cancelProfile{font-size:12px;min-height:36px}
+ .saved-profile{padding:7px}.profile-title strong{font-size:14px}.profile-avatar{width:26px;height:26px}
+ .profile-stats{margin-top:4px;padding:4px 0}.profile-achievements,.profile-progress{margin-top:4px}
+ .rank-heading{margin-bottom:3px}.rank-heading h2{font-size:17px}
+ .lobby-connection{font-size:10px}.rank-badge{min-width:19px;height:20px}
+ #join .rank-scroll{max-height:calc(100dvh - 100px)}
+}
+@media(orientation:landscape) and (max-width:680px){#join .start-lobby{grid-template-columns:minmax(190px,42%) minmax(0,1fr)}.rank-heading{flex-wrap:wrap}.ranking-table th,.ranking-table td{padding:3px 2px}}
