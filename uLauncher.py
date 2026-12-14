@@ -103,17 +103,30 @@ def run_qa(mode, emit=print, on_report=None):
     return summary["status"] == "PASS"
 
 
+def primary_state(running, busy, checked, updating):
+    """Single visible action; never enable Play before update verification."""
+    if running:
+        return "Остановить игру", True
+    if busy:
+        return ("Обновление…" if updating else "Выполняется операция…"), False
+    if checked:
+        return "Играть", True
+    return "Проверить снова", True
+
+
 def gui():
     import tkinter as tk
     from tkinter import ttk, messagebox, filedialog
 
     root = tk.Tk()
     root.title(f"uRestaurant {VERSION} | uLauncher")
-    root.geometry("940x650")
-    root.minsize(690, 480)
+    root.geometry("720x360")
+    root.minsize(600, 340)
     messages = queue.Queue()
     server = None
     busy = False
+    checked = False
+    updating = False
     ready_deadline = 0
     report_folder = latest_report(REPORTS)
     settings_path = REPORTS / "launcher-settings.json"
@@ -123,7 +136,7 @@ def gui():
         settings = {}
     auto_publish = tk.BooleanVar(value=settings.get("auto_publish") is True)
     lan = tk.BooleanVar(value=False)
-    status = tk.StringVar(value="Сервер остановлен")
+    status = tk.StringVar(value="Проверка обновлений…")
     qa_status = tk.StringVar(value="uQA: ожидание")
     report_status = tk.StringVar(value="Отчёт: сохранён локально" if report_folder else "Отчёт: нет")
     bundled_audio = bool(load_bundled(ROOT))
@@ -131,17 +144,22 @@ def gui():
     body = ttk.Frame(root, padding=12)
     body.pack(fill="both", expand=True)
     ttk.Label(body, text=f"uRestaurant {VERSION}", font=("Segoe UI", 19, "bold")).pack(anchor="w")
-    ttk.Label(body, textvariable=status).pack(anchor="w", pady=(5, 0))
-    ttk.Label(body, textvariable=qa_status).pack(anchor="w")
-    ttk.Label(body, textvariable=report_status).pack(anchor="w")
+    ttk.Label(body, textvariable=status, font=("Segoe UI", 12)).pack(anchor="w", pady=(12, 6))
+    progress = ttk.Progressbar(body, mode="indeterminate")
+    progress.pack(fill="x", pady=(0, 8))
     ttk.Label(body, textvariable=audio_status).pack(anchor="w")
     row = ttk.Frame(body)
-    row.pack(fill="x", pady=8)
-    qa_row = ttk.Frame(body)
-    qa_row.pack(fill="x", pady=(0, 8))
-    report_row = ttk.Frame(body)
+    row.pack(fill="x", pady=12)
+    settings_row = ttk.Frame(body)
+    settings_row.pack(fill="x", pady=(0, 8))
+    details = ttk.Frame(body)
+    ttk.Label(details, textvariable=qa_status).pack(anchor="w")
+    ttk.Label(details, textvariable=report_status).pack(anchor="w")
+    qa_row = ttk.Frame(details)
+    qa_row.pack(fill="x", pady=8)
+    report_row = ttk.Frame(details)
     report_row.pack(fill="x", pady=(0, 8))
-    console_frame = ttk.Frame(body)
+    console_frame = ttk.Frame(details)
     console_frame.pack(fill="both", expand=True)
     console = tk.Text(console_frame, wrap="word", state="disabled", font=("Consolas", 10))
     scroll = ttk.Scrollbar(console_frame, command=console.yview)
@@ -157,8 +175,8 @@ def gui():
 
     def refresh():
         running = server is not None and server.poll() is None
-        start_button.configure(state="disabled" if running or busy else "normal")
-        stop_button.configure(state="normal" if running else "disabled")
+        label, enabled = primary_state(running, busy, checked, updating)
+        start_button.configure(text=label, state="normal" if enabled else "disabled")
         quick_button.configure(state="disabled" if busy else "normal")
         full_button.configure(state="disabled" if busy else "normal")
         update_button.configure(state="disabled" if busy or running else "normal")
@@ -188,7 +206,7 @@ def gui():
 
     def start_game():
         nonlocal server, ready_deadline
-        if busy or (server is not None and server.poll() is None):
+        if not checked or busy or (server is not None and server.poll() is None):
             return
         try:
             with socket.create_connection(("127.0.0.1", 8766), timeout=0.3):
@@ -223,8 +241,9 @@ def gui():
                 server.kill()
                 server.wait()
         server = None
-        status.set("Сервер остановлен")
+        status.set("Игра остановлена")
         refresh()
+        root.after(100, start_update)
 
     def start_qa(mode):
         nonlocal busy
@@ -294,26 +313,55 @@ def gui():
         threading.Thread(target=worker, daemon=True).start()
 
     def start_update():
-        nonlocal busy
+        nonlocal busy, checked, updating
         if busy or (server is not None and server.poll() is None):
             return
+        checked = False
         try:
             with socket.create_connection(("127.0.0.1", 8766), timeout=0.3):
-                messagebox.showwarning("Обновление", "Остановите другой сервер на порту 8766.")
+                status.set("Порт 8766 занят. Остановите другой игровой сервер.")
+                refresh()
                 return
         except OSError:
             pass
-        busy = True
+        busy = updating = True
         status.set("Проверка обновлений…")
+        progress.start(12)
         refresh()
         def worker():
             try:
-                changed = update_checkout(ROOT, lambda line: messages.put(("log", line)))
+                changed = update_checkout(ROOT, lambda line: messages.put(("log", line)),
+                                          phase=lambda label: messages.put(("update_phase", label)))
                 messages.put(("update", "restart" if changed else "current"))
             except Exception as exc:
                 messages.put(("log", str(exc)))
                 messages.put(("update", "failed"))
         threading.Thread(target=worker, daemon=True).start()
+
+    def primary_action():
+        if busy:
+            return
+        if server is not None and server.poll() is None:
+            stop_game()
+        elif checked:
+            start_game()
+        else:
+            start_update()
+
+    def periodic_update():
+        if not busy and not (server is not None and server.poll() is None):
+            start_update()
+        root.after(120000, periodic_update)
+
+    def toggle_details():
+        if details.winfo_ismapped():
+            details.pack_forget()
+            root.geometry("720x360")
+            details_button.configure(text="Настройки и диагностика ▾")
+        else:
+            details.pack(fill="both", expand=True)
+            root.geometry("940x650")
+            details_button.configure(text="Скрыть диагностику ▴")
 
     def auto_audio():
         if bundled_audio or busy or (server is not None and server.poll() is None):
@@ -351,7 +399,7 @@ def gui():
             webbrowser.open(REPORTS.as_uri())
 
     def pump():
-        nonlocal busy, server, report_folder
+        nonlocal busy, server, report_folder, checked, updating
         try:
             while True:
                 kind, value = messages.get_nowait()
@@ -365,9 +413,14 @@ def gui():
                               "UNKNOWN_TIMEOUT": "GitHub: ответ не получен; проверьте Issue #2"}
                     report_status.set(labels.get(value, "GitHub: " + value + " (отчёт сохранён локально)"))
                     log(report_status.get())
+                elif kind == "update_phase":
+                    status.set(value)
                 elif kind == "update":
-                    busy = False
+                    busy = updating = False
+                    progress.stop()
+                    checked = value == "current"
                     if value == "restart":
+                        status.set("Обновлено. Перезапуск лаунчера…")
                         try:
                             subprocess.Popen([sys.executable, str(ROOT / "uLauncher.py")], cwd=ROOT, env=ENV)
                             root.destroy()
@@ -377,10 +430,10 @@ def gui():
                             status.set("Обновлено. Откройте START-LAUNCHER.cmd снова.")
                             root.destroy()
                             return
-                    status.set("Обновлений нет" if value == "current" else "Обновление не выполнено — см. журнал")
-                    refresh()
-                    if value == "current":
+                    status.set("Всё готово к игре" if checked else "Не удалось обновиться. Повторите проверку.")
+                    if checked:
                         auto_audio()
+                    refresh()
                 elif kind == "idle":
                     busy = False
                     refresh()
@@ -393,8 +446,9 @@ def gui():
         if server is not None and server.poll() is not None:
             log(f"Server exited: {server.returncode}")
             server = None
-            status.set("Сервер остановлен")
+            status.set("Игра остановлена")
             refresh()
+            root.after(100, start_update)
         root.after(100, pump)
 
     def close():
@@ -407,13 +461,15 @@ def gui():
             stop_game()
         root.destroy()
 
-    start_button = ttk.Button(row, text="Играть", command=start_game)
-    start_button.pack(side="left", padx=(0, 5))
-    stop_button = ttk.Button(row, text="Остановить", command=stop_game)
-    stop_button.pack(side="left", padx=5)
-    ttk.Button(row, text="Открыть игру", command=lambda: webbrowser.open(URL)).pack(side="left", padx=5)
-    ttk.Checkbutton(row, text="Доступ из домашней LAN", variable=lan).pack(side="left", padx=8)
-    update_button = ttk.Button(row, text="Обновить всё", command=start_update)
+    style = ttk.Style(root)
+    style.configure("Play.TButton", font=("Segoe UI", 16, "bold"), padding=(16, 12))
+    start_button = ttk.Button(row, text="Проверка…", command=primary_action, style="Play.TButton")
+    start_button.pack(fill="x")
+    ttk.Checkbutton(settings_row, text="Доступ из домашней LAN", variable=lan).pack(side="left")
+    details_button = ttk.Button(settings_row, text="Настройки и диагностика ▾", command=toggle_details)
+    details_button.pack(side="right")
+    ttk.Button(qa_row, text="Открыть игру", command=lambda: webbrowser.open(URL)).pack(side="left", padx=5)
+    update_button = ttk.Button(qa_row, text="Проверить обновления", command=start_update)
     update_button.pack(side="left", padx=5)
     quick_button = ttk.Button(qa_row, text="uQA · быстрый", command=lambda: start_qa("quick"))
     quick_button.pack(side="left", padx=(0, 5))
@@ -429,11 +485,12 @@ def gui():
     auto_button = ttk.Checkbutton(report_row, text="Автоотправка (публично)", variable=auto_publish, command=toggle_auto)
     auto_button.pack(side="left", padx=5)
     ttk.Button(report_row, text="Журнал GitHub", command=lambda: webbrowser.open(ISSUE_URL)).pack(side="left", padx=5)
-    ttk.Label(body, text="Полные логи остаются на ПК. Обновление игры и лаунчера — при остановленном сервере.", wraplength=850).pack(anchor="w", pady=(8, 0))
+    ttk.Label(details, text="Полные логи остаются на ПК. Обновление только при остановленной игре.", wraplength=850).pack(anchor="w", pady=(8, 0))
     root.protocol("WM_DELETE_WINDOW", close)
     refresh()
     root.after(100, pump)
-    root.after(0, auto_audio)
+    root.after(0, start_update)
+    root.after(120000, periodic_update)
     root.mainloop()
 
 
