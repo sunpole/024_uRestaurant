@@ -2,7 +2,7 @@ import concurrent.futures,json,socket,subprocess,sys,tempfile,time,urllib.reques
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from uAudioPack import KEYS, import_pack, load_local, find_local_pack
+from uAudioPack import KEYS, import_pack, load_local, find_local_pack, load_bundled, active_pack
 from unittest.mock import patch
 import hashlib,uAudioPack
 import io,wave,zipfile
@@ -27,7 +27,16 @@ with tempfile.TemporaryDirectory() as td:
  except ValueError:pass
  else:raise AssertionError('Invalid pack accepted')
  assert len(load_local(root))==12
- print('PASS audio pack import, rejection and preservation')
+ folder=root/'web'/'audio'/'original';folder.mkdir(parents=True)
+ for key in KEYS:
+  (folder/(key+'.wav')).write_bytes(data.getvalue())
+ assert len(load_bundled(root))==12
+ assert active_pack(root)==load_bundled(root)
+ (folder/(KEYS[0]+'.wav')).unlink()
+ assert not load_bundled(root) and active_pack(root)==load_local(root)
+ print('PASS audio pack import, rejection, preservation and bundle priority')
+bundle=load_bundled(ROOT)
+assert len(bundle)==12, 'Missing bundled original Master 1.2 WAV files'
 with tempfile.TemporaryDirectory() as td:
  with socket.socket() as s:s.bind(('127.0.0.1',0));port=s.getsockname()[1]
  p=subprocess.Popen([sys.executable,str(ROOT/'server.py'),'--host','127.0.0.1','--port',str(port),'--db',str(Path(td)/'db')],stdout=subprocess.DEVNULL)
@@ -49,7 +58,7 @@ with tempfile.TemporaryDirectory() as td:
   for path,typ,magic in [('/icons/bun.svg','image/svg+xml',b'<svg'),('/audio/tap.wav','audio/wav',b'RIFF')]:
    with urllib.request.urlopen(url+path,timeout=2) as res:assert res.headers['Content-Type']==typ and res.read().startswith(magic)
   for key in KEYS:
-   with urllib.request.urlopen(url+'/audio/pack_'+key+'.wav',timeout=2) as res:assert res.headers['Content-Type']=='audio/wav' and res.read().startswith(b'RIFF')
+   with urllib.request.urlopen(url+'/audio/pack_'+key+'.wav',timeout=2) as res:assert res.headers['Content-Type']=='audio/wav' and res.read()==bundle[key]
   print('PASS audio HTTP 12/12')
   a=req('/api/join',{'name':'A'})[1];b=req('/api/join',{'name':'B'})[1];ta,tb=a['token'],b['token'];assert a['state']['version']==version;assert a['state']['phase']=='lobby';oid=act(ta,'next_shift')[1]['state']['orders'][0]['id']
   with concurrent.futures.ThreadPoolExecutor() as ex: codes=list(ex.map(lambda t:act(t,'claim',id=oid)[0],[ta,tb]))
