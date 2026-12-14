@@ -1,0 +1,3 @@
+# Auto launcher 0.5.7
+
+Startup and idle checks every 120 seconds use the existing trusted-origin fast-forward updater. Update stages are displayed with an indeterminate indicator (no invented byte percent). After a successful check Play is enabled; after failure the primary action retries. No updates during a running game or QA. Existing saves are not changed. The launcher restarts itself after installing new commits. LAN opt-in remains visible; diagnostics and manual check are collapsible. Initial migration from 0.5.6 needs the old Update all button once. Main remains unchanged until approved.

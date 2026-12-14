@@ -41,6 +41,21 @@ class Game(unittest.TestCase):
   self.assertEqual(g.S['result'],'retry')
   self.assertLess(len(g.S['outcomes']),g.RULE['training_min_sample'])
   g.action('a','next_shift',{});self.assertEqual(g.S['completed'],0);self.assertEqual(g.S['shift'],0)
+ def test_leaderboard_saved_offline_profiles_and_milestones(self):
+  a,b=g.S['players']['a'],g.S['players']['b']
+  a.update(name='Cook <A>',completed=50,cash=1200,items=55,seen=0)
+  b.update(name='Cook B',completed=50,cash=1400,items=70,seen=0)
+  for i in range(12):
+   g.S['players']['secret-'+str(i)]={'name':'Other '+str(i),'seen':0,'completed':0,'cash':99999,'items':0,'errors':0,'expired':0}
+  g.save();g.DB.close();g.init(str(Path(self.tmp.name)/'test.sqlite'))
+  result=g.leaderboard();self.assertEqual(result['total'],14);self.assertEqual(len(result['players']),10)
+  first,second=result['players'][:2]
+  self.assertEqual((first['name'],first['rank'],first['cash']),('Cook B',1,14.0))
+  self.assertEqual((second['name'],second['rank'],second['items']),('Cook <A>',2,55))
+  self.assertEqual(first['achievements'],['Первый заказ','15 заказов','50 заказов'])
+  self.assertFalse(first['online'])
+  self.assertEqual(set(first),{'rank','name','completed','items','cash','online','achievements'})
+  self.assertNotIn('secret-',str(result))
  def test_release_version(self):
   import json
   release=json.loads((g.ROOT/'version.json').read_text())

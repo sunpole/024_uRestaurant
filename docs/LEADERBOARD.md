@@ -1,0 +1,3 @@
+# Leaderboard 0.5.8
+
+Top ten saved local profiles, sorted by completed lifetime orders descending, then remaining in-game cash descending, then case-insensitive nickname. Includes offline profiles, total profile count, completed items, balance, and milestone badges at 1/15/50/100/250 completed orders. No invented historic achievements; derived from existing counters. No schema migration, account token, raw event, IP, or other private fields exposed. Read-only endpoint on the existing local server, also accessible to LAN clients when LAN is explicitly enabled. Not a global internet leaderboard; no real money. Start screen refreshes every 3 seconds; shift lobby uses the authoritative state. Existing duplicate-action protection unchanged.

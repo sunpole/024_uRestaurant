@@ -1,0 +1,20 @@
+name: Auto launcher acceptance
+on:
+  push:
+    branches: [develop/launcher-0.5.7-auto]
+permissions:
+  contents: read
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m py_compile uLauncher.py uqa_update.py server.py
+      - run: python tests/test_reports.py
+      - run: python tests/test_game.py
+      - run: python tests/test_http.py
+      - run: node --check web/app.js

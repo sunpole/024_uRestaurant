@@ -2,7 +2,9 @@ import json, sqlite3, time, secrets, threading, argparse, socket, hashlib, math
 from pathlib import Path
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse
+from uAudioPack import KEYS as AUDIO_KEYS, FALLBACK as AUDIO_FALLBACK, active_pack
 ROOT=Path(__file__).resolve().parent
+LOCAL_AUDIO=active_pack(ROOT)
 RELEASE=json.loads((ROOT/'version.json').read_text(encoding='utf-8'))
 VERSION=RELEASE['version']
 C=json.loads((ROOT/'content/game.json').read_text(encoding='utf-8')); R=C['recipes']; E=C['equipment']; RULE=C['rules']; SH=C['shifts']
@@ -212,9 +214,30 @@ def action(t,a,d):
         if o['index']<len(o['items']): o.update(status='assembling',stack=[],op_index=0); return 'Следующее блюдо заказа.'
         value=price(o); S['money']+=value; S['completed']+=1; p['completed']+=1; p['shift_completed']+=1; p['shift_earned']+=value; p['cash']+=value; outcome(True); event(t,'order_complete',order=o['id'],paid=value,maximum=base_price(o)); S['orders'].remove(o); check_end(); fill(); return f'Заказ выдан: +{value/100:.2f} руб.'
     err('Неизвестное действие.')
+LEADERBOARD_LIMIT=10
+MILESTONES=((1,'Первый заказ'),(15,'15 заказов'),(50,'50 заказов'),(100,'100 заказов'),(250,'250 заказов'))
+def ranked_profiles():
+    return sorted(S['players'].items(),key=lambda kv:(-kv[1].get('completed',0),-kv[1].get('cash',0),kv[1]['name'].casefold()))
+def profile_summary(t):
+    p=S['players'][t]
+    completed=p.get('completed',0)
+    return {'name':p['name'],'rank':next(i for i,(k,_) in enumerate(ranked_profiles(),1) if k==t),
+            'completed':completed,'items':p.get('items',0),'cash':p.get('cash',0)/100,
+            'achievements':[label for count,label in MILESTONES if completed>=count],
+            'next_milestone':next((count for count,_ in MILESTONES if count>completed),None)}
+def leaderboard():
+    """Saved local profiles, including offline players; never expose tokens or private fields."""
+    ordered=[p for _,p in ranked_profiles()]
+    rows=[]
+    for rank,p in enumerate(ordered[:LEADERBOARD_LIMIT],1):
+        completed=p.get('completed',0)
+        rows.append({'rank':rank,'name':p['name'],'completed':completed,'items':p.get('items',0),
+                     'cash':p.get('cash',0)/100,'online':active(p),
+                     'achievements':[label for count,label in MILESTONES if completed>=count]})
+    return {'players':rows,'total':len(ordered),'limit':LEADERBOARD_LIMIT}
 def public_id(t): return hashlib.sha256(t.encode()).hexdigest()[:16] if t else None
 def view(t):
-    c=cfg(); return {'version':VERSION,'me':public_id(t),'content':C,'shift':S['shift']+1,'config':{**c,'tables':table_count(S['players'][t])},'workplace':workplace(S['players'][t]),'cash':S['players'][t]['cash']/100,'maximum':S['maximum']/100,'shift_players':S['shift_players'],'money':S['money']/100,'completed':S['completed'],'expired':S['expired'],'generated':S['generated'],'clock':clock(),'result':S['result'],'paused':S['paused'],'phase':'lobby' if S['result'] else 'paused' if S['paused'] else 'playing','next_config':SH[min(S['shift']+int(S['result']=='pass'),len(SH)-1)],'bins':player_bins(S['players'][t]),'players':[{'id':public_id(k),'name':v['name'],'completed':v['completed'],'errors':v['errors'] if k==t else None,'items':v['items'],'shift_completed':v.get('shift_completed',0),'shift_earned':v.get('shift_earned',0)/100,'online':active(v)} for k,v in S['players'].items() if active(v) or k==t or v.get('shift_completed',0)],'orders':[{**o,'owner':public_id(o['owner']),'price':price(o)/100,'max_price':base_price(o)/100} for o in S['orders']]}
+    c=cfg(); return {'version':VERSION,'me':public_id(t),'content':C,'shift':S['shift']+1,'config':{**c,'tables':table_count(S['players'][t])},'workplace':workplace(S['players'][t]),'cash':S['players'][t]['cash']/100,'maximum':S['maximum']/100,'shift_players':S['shift_players'],'money':S['money']/100,'completed':S['completed'],'expired':S['expired'],'generated':S['generated'],'clock':clock(),'result':S['result'],'paused':S['paused'],'phase':'lobby' if S['result'] else 'paused' if S['paused'] else 'playing','next_config':SH[min(S['shift']+int(S['result']=='pass'),len(SH)-1)],'leaderboard':leaderboard() if S['result'] else None,'profile':profile_summary(t) if S['result'] else None,'bins':player_bins(S['players'][t]),'players':[{'id':public_id(k),'name':v['name'],'completed':v['completed'],'errors':v['errors'] if k==t else None,'items':v['items'],'shift_completed':v.get('shift_completed',0),'shift_earned':v.get('shift_earned',0)/100,'online':active(v)} for k,v in S['players'].items() if active(v) or k==t or v.get('shift_completed',0)],'orders':[{**o,'owner':public_id(o['owner']),'price':price(o)/100,'max_price':base_price(o)/100} for o in S['orders']]}
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
     def sendj(self,d,status=200):
@@ -222,11 +245,24 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         u=urlparse(self.path)
         if u.path=='/api/version': return self.sendj({'version':VERSION,'database_schema':RELEASE['database_schema']})
+        if u.path=='/api/profile':
+            with LOCK:
+                t=self.headers.get('X-Player-Token','')
+                if t not in S['players']: return self.sendj({'error':'Сохранённый профиль не найден.'},401)
+                return self.sendj(profile_summary(t))
+        if u.path=='/api/leaderboard':
+            with LOCK: return self.sendj(leaderboard())
         if u.path=='/api/state':
             with LOCK:
                 t=self.headers.get('X-Player-Token','')
                 if t not in S['players']: return self.sendj({'error':'Войдите в игру.'},401)
                 tick(); S['players'][t]['seen']=time.time(); save(); return self.sendj(view(t))
+        if u.path.startswith('/audio/pack_') and u.path.endswith('.wav'):
+            key=u.path[len('/audio/pack_'):-4]
+            if key not in AUDIO_KEYS:return self.send_error(404)
+            b=LOCAL_AUDIO.get(key)
+            if b is None:b=(ROOT/'web'/'audio'/(AUDIO_FALLBACK[key]+'.wav')).read_bytes()
+            self.send_response(200); self.send_header('Content-Type','audio/wav'); self.send_header('Cache-Control','no-store'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b); return
         paths={'/':'index.html','/app.js':'app.js','/style.css':'style.css'}
         if u.path not in paths:
             for folder,ext in [('icons','.svg'),('audio','.wav')]:
@@ -254,7 +290,24 @@ class Handler(BaseHTTPRequestHandler):
                     elif not active(S['players'][t]) and sum(active(p) for p in S['players'].values())>=C['max_players']: err('Смена заполнена.')
                     S['players'][t]['seen']=time.time(); save(); return self.sendj({'token':t,'state':view(t)})
                 if self.path=='/api/action':
-                    msg=action(t,d.get('action'),d); save(); return self.sendj({'state':view(t),'message':msg or ''})
+                    if t not in S['players']: err('Сначала войдите в игру.')
+                    rid=d.get('request_id')
+                    if rid is None:
+                        msg=action(t,d.get('action'),d); save(); return self.sendj({'state':view(t),'message':msg or ''})
+                    if not isinstance(rid,str) or not 1<=len(rid)<=96: err('Неверный ID команды.')
+                    history=S['players'][t].setdefault('requests',{})
+                    fingerprint=hashlib.sha256(json.dumps({k:v for k,v in d.items() if k not in ('token','request_id')},sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+                    if rid in history:
+                        previous=history[rid]
+                        if previous['fingerprint']!=fingerprint: err('ID команды уже использован.')
+                        return self.sendj({'error':previous['message']} if previous['status']==400 else {'state':view(t),'message':previous['message']},previous['status'])
+                    status=200
+                    try: msg=action(t,d.get('action'),d) or ''
+                    except (ValueError,TypeError,KeyError) as e: status=400; msg=str(e) or 'Неверный запрос'
+                    history[rid]={'fingerprint':fingerprint,'status':status,'message':msg}
+                    while len(history)>256: del history[next(iter(history))]
+                    save()
+                    return self.sendj({'error':msg} if status==400 else {'state':view(t),'message':msg},status)
                 return self.sendj({'error':'Не найдено'},404)
         except (ValueError,AssertionError,TypeError,KeyError) as e:
             with LOCK: save()
