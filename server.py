@@ -2,9 +2,9 @@ import json, sqlite3, time, secrets, threading, argparse, socket, hashlib, math
 from pathlib import Path
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse
-from uAudioPack import KEYS as AUDIO_KEYS, FALLBACK as AUDIO_FALLBACK, load_local
+from uAudioPack import KEYS as AUDIO_KEYS, FALLBACK as AUDIO_FALLBACK, active_pack
 ROOT=Path(__file__).resolve().parent
-LOCAL_AUDIO=load_local(ROOT)
+LOCAL_AUDIO=active_pack(ROOT)
 RELEASE=json.loads((ROOT/'version.json').read_text(encoding='utf-8'))
 VERSION=RELEASE['version']
 C=json.loads((ROOT/'content/game.json').read_text(encoding='utf-8')); R=C['recipes']; E=C['equipment']; RULE=C['rules']; SH=C['shifts']
