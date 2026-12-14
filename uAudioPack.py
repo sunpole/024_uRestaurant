@@ -54,40 +54,33 @@ def import_pack(root, source):
         Path(name).unlink(missing_ok=True)
     return len(files)
 
-# Private, version-pinned release. No tokens or CLI output are logged.
-import hashlib
-import shutil
-import subprocess
 
-ASSET_REPO = "sunpole/uAudio-assets"
-ASSET_TAG = "urestaurant-audio-1.0"
+# Automatically import the known archive already downloaded by the player.
+# No GitHub asset repository, network requests or uploads.
+import hashlib
+
 ASSET_NAME = "uRestaurant_Audio_1.0.zip"
 ASSET_SHA256 = "138801f0335d775f6cff63295ef9fd5d673e9c0862f55044529a6dde7a0106a3"
 
-def sync_github(root):
+def find_local_pack(root, folders=None):
     if load_local(root):
         return "LOCAL"
-    gh = shutil.which("gh")
-    if not gh:
-        return "GH_NOT_INSTALLED"
-    env = dict(os.environ, GH_PROMPT_DISABLED="1", GH_HOST="github.com", GH_NO_UPDATE_NOTIFIER="1")
-    def run(*args):
-        return subprocess.run([gh, *args], env=env, stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE, timeout=60, check=False)
-    try:
-        private = run("api", "repos/" + ASSET_REPO, "--jq", ".private")
-        if private.returncode or private.stdout.strip() != b"true":
-            return "PRIVATE_REPO_UNAVAILABLE"
-        with tempfile.TemporaryDirectory() as td:
-            result = run("release", "download", ASSET_TAG, "--repo", ASSET_REPO,
-                         "--pattern", ASSET_NAME, "--dir", td)
-            path = Path(td) / ASSET_NAME
-            if result.returncode or not path.is_file():
-                return "DOWNLOAD_UNAVAILABLE"
-            if path.stat().st_size > 16 * 1024 * 1024 or hashlib.sha256(path.read_bytes()).hexdigest() != ASSET_SHA256:
-                return "HASH_MISMATCH"
-            if import_pack(root, path) != len(KEYS):
-                return "INVALID_PACK"
-        return "DOWNLOADED"
-    except (OSError, ValueError, EOFError, RuntimeError, wave.Error, zipfile.BadZipFile, subprocess.SubprocessError):
-        return "SYNC_FAILED"
+    root = Path(root)
+    if folders is None:
+        folders = (root, Path.home() / "Downloads", root.parent.parent / "uAudio")
+    for folder in folders:
+        try:
+            candidates = sorted(Path(folder).glob("uRestaurant_Audio_1.0*.zip"))
+        except OSError:
+            continue
+        for path in candidates:
+            try:
+                if not path.is_file() or path.stat().st_size > 16 * 1024 * 1024:
+                    continue
+                if hashlib.sha256(path.read_bytes()).hexdigest() != ASSET_SHA256:
+                    continue
+                if import_pack(root, path) == len(KEYS):
+                    return "IMPORTED"
+            except (OSError, ValueError, EOFError, RuntimeError, wave.Error, zipfile.BadZipFile):
+                continue
+    return "NOT_FOUND"
