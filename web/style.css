@@ -250,3 +250,12 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--focus);outline-
  #actions{grid-template-rows:28px 28px minmax(52px,1fr)}
  #actions button{min-height:28px}
 }
+
+/* Bound the guest grid track to the allocated screen area, not SVG intrinsic size. */
+@media(orientation:landscape) and (max-height:560px){
+ #orders{min-height:0;grid-template-rows:minmax(0,1fr)}
+ #orders .customer,#orders .empty-customer{min-height:0;height:100%;overflow:hidden}
+ #orders .customer svg{min-height:0;max-height:100%}
+ #orders .bubble{min-height:0}
+ #orders .dishicons{min-height:0;line-height:1}
+}
