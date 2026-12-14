@@ -13,8 +13,16 @@ function actionSound(d,a){if(d.action==='claim')return 'order_claim';if(d.action
 function toggleSound(){sound=!sound;localStorage.setItem('ur-sound',sound?'on':'off');$('sound').textContent=sound?'Звук: вкл.':'Звук: выкл.';$('menuSound').textContent=$('sound').textContent;if(sound){unlockAudio();beep();}}
 $('sound').onclick=toggleSound;$('menuSound').onclick=toggleSound;$('sound').textContent=sound?'Звук: вкл.':'Звук: выкл.';$('menuSound').textContent=$('sound').textContent;
 let token=localStorage.getItem('ur-token-v4')||'',state=null,queue=[],sending=false,polling=false,selected=null,pointer=false,dirty=false,joined=false,leaving=false;
-function profileUI(){ $('name').required=!token;$('nameLabel').textContent=token?'Сохранённый профиль':'Игровое имя';$('name').placeholder=token?'Продолжить с сохранением':'Ваш ник';$('newProfile').hidden=!token;$('joinForm').querySelector('[type=submit]').textContent=token?'Продолжить игру':'Играть';}
-$('newProfile').onclick=()=>{token='';localStorage.removeItem('ur-token-v4');$('name').value='';profileUI();};profileUI();
+let switchingProfile=false,joining=false;
+function profileUI(){
+    const saved=!!token&&!switchingProfile;
+    $('name').required=!saved;$('name').hidden=saved;$('nameLabel').hidden=saved;
+    $('savedProfile').hidden=!saved;$('newProfile').hidden=!saved;
+    $('cancelProfile').hidden=!switchingProfile;
+    $('joinForm').querySelector('[type=submit]').textContent=saved?'Продолжить игру':'Играть';
+}
+$('newProfile').onclick=()=>{if(joining)return;switchingProfile=true;$('name').value='';$('joinError').textContent='';profileUI();$('name').focus();refreshRanking();};
+$('cancelProfile').onclick=()=>{if(joining)return;switchingProfile=false;$('joinError').textContent='';profileUI();refreshRanking();};profileUI();
 let requestCounter=0;
 const requestPrefix=Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16).padStart(8,'0')).join('');
 function requestId(){return requestPrefix+'-'+(++requestCounter);}
@@ -22,7 +30,7 @@ async function req(path,body){
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3500);
     try{
         const r=await fetch(path,{...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{headers:{'X-Player-Token':token},cache:'no-store'}),signal:controller.signal});
-        const d=await r.json();if(!r.ok){const e=Error(d.error||'Ошибка');e.permanent=r.status>=400&&r.status<500;throw e;}return d;
+        const d=await r.json();if(!r.ok){const e=Error(d.error||'Ошибка');e.permanent=r.status>=400&&r.status<500;e.status=r.status;throw e;}return d;
     }finally{clearTimeout(timer);}
 }
 async function sendAction(d){
@@ -75,23 +83,49 @@ function html(id,s){
     else e.innerHTML=s;
     e.dataset.mark=s;
 }
-function rankingTable(data){
+function rankingTable(data,ownRank=null){
     const rows=data?.players||[];
     if(!rows.length)return '<p class="rank-empty">Пока нет игроков. Станьте первым!</p>';
-    return '<table class="ranking-table"><thead><tr><th>№</th><th>Игрок</th><th>Заказы</th><th>Достижения</th><th>Баланс</th></tr></thead><tbody>'+rows.map(p=>`<tr><td class="rank-place">${Number(p.rank)}</td><td class="rank-name"><span class="rank-dot ${p.online?'online':''}" title="${p.online?'В игре':'Не в игре'}"></span><b>${esc(p.name)}</b></td><td>${Number(p.completed)}<small>Блюд: ${Number(p.items)}</small></td><td class="rank-achievements">${p.achievements.length?p.achievements.map(a=>'<span>'+esc(a)+'</span>').join(''):'—'}</td><td class="rank-money">${rub(p.cash)}</td></tr>`).join('')+'</tbody></table><small class="rank-total">Всего профилей: '+Number(data.total)+'</small>';
+    return '<table class="ranking-table"><thead><tr><th>№</th><th>Игрок</th><th>Заказы</th><th>Достижения</th><th>Баланс</th></tr></thead><tbody>'+rows.map(p=>`<tr class="${p.rank===ownRank?'rank-self':''}"><td class="rank-place"><span class="rank-badge rank-${Math.min(Number(p.rank),4)}">${Number(p.rank)}</span></td><td class="rank-name"><span class="rank-dot ${p.online?'online':''}" title="${p.online?'В игре':'Не в игре'}"></span><b>${esc(p.name)}</b>${p.rank===ownRank?'<small>Ваш профиль</small>':''}</td><td>${Number(p.completed)}<small>Блюд: ${Number(p.items)}</small></td><td class="rank-achievements">${p.achievements.length?p.achievements.map(a=>'<span>'+esc(a)+'</span>').join(''):'—'}</td><td class="rank-money">${rub(p.cash)}</td></tr>`).join('')+'</tbody></table><small class="rank-total">Всего профилей: '+Number(data.total)+'</small>';
+}
+function profileCard(p){
+    if(!p)return '<p class="profile-note">Не удалось загрузить сохранённый профиль.</p>';
+    const next=p.next_milestone;
+    return `<div class="profile-title"><span class="profile-avatar" aria-hidden="true">${esc(Array.from(p.name.trim())[0]?.toUpperCase()||'•')}</span><div><small>ВАШ ПРОФИЛЬ</small><strong>${esc(p.name)}</strong></div><span class="profile-rank">#${Number(p.rank)}</span></div><div class="profile-stats"><div><small>Заказы</small><b>${Number(p.completed)}</b></div><div><small>Блюда</small><b>${Number(p.items)}</b></div><div><small>Баланс</small><b>${rub(p.cash)}</b></div></div><div class="profile-achievements">${p.achievements.length?p.achievements.map(a=>'<span>'+esc(a)+'</span>').join(''):'Первое достижение ждёт вас'}</div>${next===null?'<small class="profile-note">Все текущие достижения получены</small>':`<div class="profile-progress"><small>Следующее достижение: ${Number(p.completed)} / ${Number(next)} заказов</small><progress max="${Number(next)}" value="${Number(p.completed)}" aria-label="Прогресс следующего достижения"></progress></div>`}`;
 }
 let rankingBusy=false;
 async function refreshRanking(){
     if(joined||rankingBusy)return;
     rankingBusy=true;
-    try{const data=await req('/api/leaderboard');if(!joined)html('startRanking',rankingTable(data));}
-    catch(e){if(!joined)html('startRanking','<p class="rank-empty">Рейтинг временно недоступен. Повторяем подключение…</p>');}
-    finally{rankingBusy=false;}
+    const savedToken=token, wantsProfile=!!token&&!switchingProfile;
+    try{
+        const [ranking,profile]=await Promise.allSettled([req('/api/leaderboard'),wantsProfile?req('/api/profile'):Promise.resolve(null)]);
+        if(joined||token!==savedToken||wantsProfile!== (!!token&&!switchingProfile))return;
+        if(ranking.status==='fulfilled'){
+            $('lobbyConnection').textContent='Сервер доступен';
+            $('lobbyConnection').classList.add('connected');
+            html('startRanking',rankingTable(ranking.value,profile.status==='fulfilled'?profile.value?.rank:null));
+        }else{
+            $('lobbyConnection').textContent='Нет связи';
+            $('lobbyConnection').classList.remove('connected');
+            html('startRanking','<p class="rank-empty">Рейтинг временно недоступен. Повторяем подключение…</p>');
+        }
+        if(wantsProfile){
+            if(profile.status==='fulfilled')html('savedProfile',profileCard(profile.value));
+            else html('savedProfile','<p class="profile-note">'+(profile.reason?.status===401?'Сохранённый профиль не найден на этом сервере.':'Профиль временно недоступен.')+'</p>');
+        }
+    }finally{rankingBusy=false;}
 }
 refreshRanking();
 setInterval(refreshRanking,3000);
 function sync(s){const prev=state;if(prev){const old=new Map(prev.orders.map(o=>[o.id,o]));if(s.orders.some(o=>!old.has(o.id)))playSound('order_new');for(const o of s.orders){const p=old.get(o.id);if(o.owner===s.me&&p&&p.owner===s.me&&p.status!==o.status){if(o.status==='ready')playSound('heat_ready');else if(o.status==='overdue')playSound('warning');}}if(s.result==='pass'&&prev.result!=='pass')playSound('shift_complete');else if(s.result==='retry'&&prev.result!=='retry')playSound('warning');else if(s.expired>prev.expired&&s.shift===prev.shift&&!prev.result)playSound('warning');}state=s;if(pointer){dirty=true;return;}render();}
-async function join(name){try{const d=await req('/api/join',{name,token});token=d.token;localStorage.setItem('ur-token-v4',token);joined=true;$('join').hidden=true;sync(d.state);tell('Общая кухня · подключено');}catch(e){$('joinError').textContent=e.message;}}
+async function join(name){
+    if(joining)return;
+    joining=true;const button=$('joinForm').querySelector('[type=submit]');button.disabled=true;button.textContent='Подключение…';$('joinError').textContent='';
+    try{const d=await req('/api/join',{name,token:switchingProfile?'':token});token=d.token;localStorage.setItem('ur-token-v4',token);switchingProfile=false;joined=true;$('join').hidden=true;sync(d.state);tell('Общая кухня · подключено');}
+    catch(e){$('joinError').textContent=e.message;}
+    finally{joining=false;button.disabled=false;profileUI();}
+}
 $('joinForm').addEventListener('submit',e=>{e.preventDefault();join($('name').value)});
 async function leave(change=false,exit=false){if(leaving)return;leaving=true;$('menuError').textContent='';try{while(sending||polling)await new Promise(r=>setTimeout(r,20));if(joined)await sendAction({token,action:'leave',request_id:requestId()});joined=false;queue=[];if(change){token='';localStorage.removeItem('ur-token-v4');}state=null;selected=null;layoutSelected=null;$('menu').hidden=true;$('join').hidden=false;$('result').hidden=true;profileUI();refreshRanking();if(exit){$('joinError').textContent='Сеанс завершён. Теперь можно закрыть вкладку.';}else $('joinError').textContent='';}catch(e){$('menuError').textContent=e.message;tell(e.message);}finally{leaving=false;}}
 $('menuBtn').onclick=()=>{if(!joined)return;$('menu').hidden=false;$('menuNote').textContent=state?.result?'Лобби команды':'Пауза для всей команды';if(state&&!state.result&&!state.paused)act('pause');};
@@ -120,7 +154,7 @@ const waiting=o?.status==='heating',ready=o?.status==='ready',overdue=o?.status=
 html('team',s.players.map(p=>`<div class="person">${p.online?'●':'○'} ${p.id===s.me?'(Вы) ':''}${esc(p.name)} · ✓ ${p.shift_completed}${p.id===s.me?' · ошибки '+p.errors:''}</div>`).join(''));
 html('equipment',`<div class="heat">Ваши средства: ${rub(s.cash)}<br>Участников на старте: ${s.shift_players}</div>`);html('goal',`<div class="goal"><b>${s.shift===1?'Обучение':'Финансовая цель'}</b><br>${s.shift===1?s.completed+' / 15 заказов':rub(s.money)+' / '+s.config.min+' ₽<br>Отлично: '+s.config.bonus+' ₽<br>Гостей: '+s.generated+'/'+s.config.target}<br>Пропущено: ${s.expired} · штраф 5 ₽</div>`);
 $('result').hidden=!s.result&&!s.paused;
-if(s.result){const w=s.workplace,[rr,cc]=c.workplace.grids[w.grid];const setup=s.result==='setup';const cells=Array.from({length:rr*cc},(_,i)=>{const row=Math.floor(i/cc),col=i%cc,entry=Object.entries(w.layout).find(([k,l])=>l.row===row&&col>=l.col&&col<l.col+l.width);if(entry&&entry[1].col!==col)return '';const k=entry?.[0],l=entry?.[1];return `<button style="grid-row:${row+1};grid-column:${col+1}/span ${l?.width||1}" class="layoutcell ${layoutSelected===k&&k?'chosen':''}" data-action="layout_cell" data-row="${row}" data-col="${col}" data-key="${k||''}">${k?c.ingredients[k].icon+' '+esc(c.ingredients[k].name):'＋'}<small>${k?c.workplace.bin_sizes[l.width][l.depth]+' '+c.ingredients[k].unit:''}</small></button>`}).join('');const k=layoutSelected&&w.layout[layoutSelected]?layoutSelected:null;const options=k?Object.entries(c.workplace.bin_sizes).flatMap(([width,arr])=>arr.map((v,depth)=>`<button data-action="buy_bin" data-key="${k}" data-width="${width}" data-depth="${depth}" ${v<=c.workplace.bin_sizes[w.layout[k].width][w.layout[k].depth]?'disabled':''}>${width}×1 · ${v}</button>`)).join(''):'';html('result',`<div class="result-box lobby workshop"><div class="lobby-left"><small>ЛОББИ · РАБОЧЕЕ МЕСТО</small><h1>${setup?'Первый рабочий день':s.result==='pass'?'Смена пройдена!':'Повторим смену'}</h1>${setup?'':`<p>Заказы: ${s.completed} · пропущено: ${s.expired}<br>Потенциал: ${rub(s.maximum)}<br>Фактически: ${rub(s.money)} · ${s.maximum?Math.round(s.money/s.maximum*100):0}%<br>Личная выручка: ${rub(s.players.find(p=>p.id===s.me)?.shift_earned||0)}</p>`}<div class="lobby-team"><b>Команда</b><br>${s.players.map(p=>(p.online?'● ':'○ ')+esc(p.name)).join(' · ')}</div><p>Ваши средства: ${rub(s.cash)}<br>Далее: ${esc(s.next_config.name)}</p>${s.result==='retry'&&s.shift===1?'<div class="tutorial">👤 → 📖 → 🍞 🥫 🥩 🍞 → ✓</div>':''}<button data-action="next_shift">${setup?'Начать стажировку':'Начать смену'}</button><button data-action="leave_lobby">В главное меню</button></div><div class="lobby-right"><b>Конструктор · ${rr}×${cc}</b><small>Выберите ёмкость, затем свободную клетку или другую ёмкость для обмена.</small><div class="layoutgrid" style="grid-template-columns:repeat(${cc},1fr);grid-template-rows:repeat(${rr},1fr)">${cells}</div><div class="buyrow"><button data-action="upgrade" data-kind="grid">Стол ${w.grid<3?c.workplace.grids[w.grid+1].join('×')+' · '+c.workplace.grid_prices[w.grid+1]+' ₽':'MAX'}</button><button data-action="upgrade" data-kind="tables">+ Место сборки ${w.tables<3?c.workplace.table_prices[w.tables]+' ₽':'MAX'}</button><button data-action="upgrade" data-kind="burners">+ Конфорка ${w.burners<3?c.workplace.burner_prices[w.burners]+' ₽':'MAX'}</button></div><small>${k?'Увеличить: '+esc(c.ingredients[k].name)+' · '+c.workplace.bin_upgrade_price+' ₽':'Выберите ёмкость для изменения размера.'}</small><div class="sizeoptions">${options}</div></div><section class="ranking-panel lobby-ranking" aria-label="Рейтинг игроков"><h2>Топ-10 игроков</h2><div class="rank-scroll">${rankingTable(s.leaderboard)}</div></section></div>`);}
+if(s.result){const w=s.workplace,[rr,cc]=c.workplace.grids[w.grid];const setup=s.result==='setup';const cells=Array.from({length:rr*cc},(_,i)=>{const row=Math.floor(i/cc),col=i%cc,entry=Object.entries(w.layout).find(([k,l])=>l.row===row&&col>=l.col&&col<l.col+l.width);if(entry&&entry[1].col!==col)return '';const k=entry?.[0],l=entry?.[1];return `<button style="grid-row:${row+1};grid-column:${col+1}/span ${l?.width||1}" class="layoutcell ${layoutSelected===k&&k?'chosen':''}" data-action="layout_cell" data-row="${row}" data-col="${col}" data-key="${k||''}">${k?c.ingredients[k].icon+' '+esc(c.ingredients[k].name):'＋'}<small>${k?c.workplace.bin_sizes[l.width][l.depth]+' '+c.ingredients[k].unit:''}</small></button>`}).join('');const k=layoutSelected&&w.layout[layoutSelected]?layoutSelected:null;const options=k?Object.entries(c.workplace.bin_sizes).flatMap(([width,arr])=>arr.map((v,depth)=>`<button data-action="buy_bin" data-key="${k}" data-width="${width}" data-depth="${depth}" ${v<=c.workplace.bin_sizes[w.layout[k].width][w.layout[k].depth]?'disabled':''}>${width}×1 · ${v}</button>`)).join(''):'';html('result',`<div class="result-box lobby workshop"><div class="lobby-left"><small>ЛОББИ · РАБОЧЕЕ МЕСТО</small><h1>${setup?'Первый рабочий день':s.result==='pass'?'Смена пройдена!':'Повторим смену'}</h1>${setup?'':`<p>Заказы: ${s.completed} · пропущено: ${s.expired}<br>Потенциал: ${rub(s.maximum)}<br>Фактически: ${rub(s.money)} · ${s.maximum?Math.round(s.money/s.maximum*100):0}%<br>Личная выручка: ${rub(s.players.find(p=>p.id===s.me)?.shift_earned||0)}</p>`}<div class="lobby-team"><b>Команда</b><br>${s.players.map(p=>(p.online?'● ':'○ ')+esc(p.name)).join(' · ')}</div><p>Ваши средства: ${rub(s.cash)}<br>Далее: ${esc(s.next_config.name)}</p>${s.result==='retry'&&s.shift===1?'<div class="tutorial">👤 → 📖 → 🍞 🥫 🥩 🍞 → ✓</div>':''}<button data-action="next_shift">${setup?'Начать стажировку':'Начать смену'}</button><button data-action="leave_lobby">В главное меню</button></div><div class="lobby-right"><b>Конструктор · ${rr}×${cc}</b><small>Выберите ёмкость, затем свободную клетку или другую ёмкость для обмена.</small><div class="layoutgrid" style="grid-template-columns:repeat(${cc},1fr);grid-template-rows:repeat(${rr},1fr)">${cells}</div><div class="buyrow"><button data-action="upgrade" data-kind="grid">Стол ${w.grid<3?c.workplace.grids[w.grid+1].join('×')+' · '+c.workplace.grid_prices[w.grid+1]+' ₽':'MAX'}</button><button data-action="upgrade" data-kind="tables">+ Место сборки ${w.tables<3?c.workplace.table_prices[w.tables]+' ₽':'MAX'}</button><button data-action="upgrade" data-kind="burners">+ Конфорка ${w.burners<3?c.workplace.burner_prices[w.burners]+' ₽':'MAX'}</button></div><small>${k?'Увеличить: '+esc(c.ingredients[k].name)+' · '+c.workplace.bin_upgrade_price+' ₽':'Выберите ёмкость для изменения размера.'}</small><div class="sizeoptions">${options}</div></div><section class="ranking-panel lobby-ranking" aria-label="Рейтинг игроков"><h2>Топ-10 игроков</h2><div class="rank-scroll">${rankingTable(s.leaderboard,s.profile?.rank)}</div></section></div>`);}
 else if(s.paused)html('result',`<div class="result-box lobby"><small>ОБЩАЯ ПАУЗА</small><h1>Смена приостановлена</h1><p>Все игровые таймеры остановлены: посетители, цены, нагрев и пополнение запасов.</p><div class="lobby-team">${s.players.map(p=>esc(p.name)).join(' · ')}</div><button data-action="resume">Продолжить смену всей командой</button></div>`);
 }
 $('game').addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b||b.disabled)return;const a=b.dataset.action;if(a==='leave_lobby'){leave(false);return;}if(a==='layout_cell'){const k=b.dataset.key,old=layoutSelected;if(!old||old===k){layoutSelected=old===k?null:k||null;playSound('ui_click');render();return;}const l=JSON.parse(JSON.stringify(state.workplace.layout)),first=l[old],pos={row:first.row,col:first.col};first.row=Number(b.dataset.row);first.col=Number(b.dataset.col);if(k){l[k].row=pos.row;l[k].col=pos.col;}layoutSelected=null;act('layout',{layout:l});return;}if(a==='upgrade'){act('upgrade',{kind:b.dataset.kind});return;}if(a==='buy_bin'){act('upgrade',{kind:'bin',ingredient:b.dataset.key,width:Number(b.dataset.width),depth:Number(b.dataset.depth)});return;}if(a==='select'){playSound('ui_click');selected=Number(b.dataset.id);render();return;}const d={};if(b.dataset.id)d.id=Number(b.dataset.id);else if(selected!==null)d.id=selected;if(b.dataset.ingredient)d.ingredient=b.dataset.ingredient;act(a,d);});
