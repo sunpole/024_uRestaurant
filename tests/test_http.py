@@ -55,6 +55,8 @@ with tempfile.TemporaryDirectory() as td:
      html=r.read().decode();assert 'Посетители' in html and f'<title>uRestaurant {version}</title>' in html and '{{VERSION}}' not in html;assert f'/app.js?v={version}' in html;break
    except OSError:time.sleep(.1)
   assert req('/api/version')[1]['version']==version
+  assert req('/api/leaderboard')[1]=={'players':[],'total':0,'limit':10}
+  assert req('/api/state')[0]==401
   for path,typ,magic in [('/icons/bun.svg','image/svg+xml',b'<svg'),('/audio/tap.wav','audio/wav',b'RIFF')]:
    with urllib.request.urlopen(url+path,timeout=2) as res:assert res.headers['Content-Type']==typ and res.read().startswith(magic)
   for key in KEYS:
@@ -73,6 +75,14 @@ with tempfile.TemporaryDirectory() as td:
    assert list(ex.map(lambda _:act(winner,'submit',id=oid,request_id='submit-1')[0],range(2)))==[200,200]
   assert act(winner,'submit',id=oid,request_id='submit-1')[0]==200
   assert req('/api/state',t=ta)[1]['completed']==req('/api/state',t=tb)[1]['completed']==1
+  rank=req('/api/leaderboard')[1];assert rank['total']==2
+  first=rank['players'][0];assert first['completed']==1 and first['cash']>0 and first['achievements']==['Первый заказ']
+  assert first['name']==('A' if winner==ta else 'B')
+  assert ta not in json.dumps(rank) and tb not in json.dumps(rank)
+  assert act(winner,'leave')[0]==200
+  assert req('/api/leaderboard')[1]['players'][0]['online']==False
+  assert req('/api/join',{'token':winner})[0]==200
+  print('PASS leaderboard: anonymous read, saved balance, achievements, offline and no tokens')
   assert act(ta,'pause')[1]['state']['phase']=='paused'
   sa=req('/api/state',t=ta)[1];time.sleep(.5);sb=req('/api/state',t=tb)[1];assert sa['clock']==sb['clock'] and sa['orders']==sb['orders']
   assert act(tb,'resume')[1]['state']['phase']=='playing'
