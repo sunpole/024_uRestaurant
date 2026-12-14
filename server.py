@@ -216,9 +216,18 @@ def action(t,a,d):
     err('Неизвестное действие.')
 LEADERBOARD_LIMIT=10
 MILESTONES=((1,'Первый заказ'),(15,'15 заказов'),(50,'50 заказов'),(100,'100 заказов'),(250,'250 заказов'))
+def ranked_profiles():
+    return sorted(S['players'].items(),key=lambda kv:(-kv[1].get('completed',0),-kv[1].get('cash',0),kv[1]['name'].casefold()))
+def profile_summary(t):
+    p=S['players'][t]
+    completed=p.get('completed',0)
+    return {'name':p['name'],'rank':next(i for i,(k,_) in enumerate(ranked_profiles(),1) if k==t),
+            'completed':completed,'items':p.get('items',0),'cash':p.get('cash',0)/100,
+            'achievements':[label for count,label in MILESTONES if completed>=count],
+            'next_milestone':next((count for count,_ in MILESTONES if count>completed),None)}
 def leaderboard():
     """Saved local profiles, including offline players; never expose tokens or private fields."""
-    ordered=sorted(S['players'].values(),key=lambda p:(-p.get('completed',0),-p.get('cash',0),p['name'].casefold()))
+    ordered=[p for _,p in ranked_profiles()]
     rows=[]
     for rank,p in enumerate(ordered[:LEADERBOARD_LIMIT],1):
         completed=p.get('completed',0)
@@ -228,7 +237,7 @@ def leaderboard():
     return {'players':rows,'total':len(ordered),'limit':LEADERBOARD_LIMIT}
 def public_id(t): return hashlib.sha256(t.encode()).hexdigest()[:16] if t else None
 def view(t):
-    c=cfg(); return {'version':VERSION,'me':public_id(t),'content':C,'shift':S['shift']+1,'config':{**c,'tables':table_count(S['players'][t])},'workplace':workplace(S['players'][t]),'cash':S['players'][t]['cash']/100,'maximum':S['maximum']/100,'shift_players':S['shift_players'],'money':S['money']/100,'completed':S['completed'],'expired':S['expired'],'generated':S['generated'],'clock':clock(),'result':S['result'],'paused':S['paused'],'phase':'lobby' if S['result'] else 'paused' if S['paused'] else 'playing','next_config':SH[min(S['shift']+int(S['result']=='pass'),len(SH)-1)],'leaderboard':leaderboard() if S['result'] else None,'bins':player_bins(S['players'][t]),'players':[{'id':public_id(k),'name':v['name'],'completed':v['completed'],'errors':v['errors'] if k==t else None,'items':v['items'],'shift_completed':v.get('shift_completed',0),'shift_earned':v.get('shift_earned',0)/100,'online':active(v)} for k,v in S['players'].items() if active(v) or k==t or v.get('shift_completed',0)],'orders':[{**o,'owner':public_id(o['owner']),'price':price(o)/100,'max_price':base_price(o)/100} for o in S['orders']]}
+    c=cfg(); return {'version':VERSION,'me':public_id(t),'content':C,'shift':S['shift']+1,'config':{**c,'tables':table_count(S['players'][t])},'workplace':workplace(S['players'][t]),'cash':S['players'][t]['cash']/100,'maximum':S['maximum']/100,'shift_players':S['shift_players'],'money':S['money']/100,'completed':S['completed'],'expired':S['expired'],'generated':S['generated'],'clock':clock(),'result':S['result'],'paused':S['paused'],'phase':'lobby' if S['result'] else 'paused' if S['paused'] else 'playing','next_config':SH[min(S['shift']+int(S['result']=='pass'),len(SH)-1)],'leaderboard':leaderboard() if S['result'] else None,'profile':profile_summary(t) if S['result'] else None,'bins':player_bins(S['players'][t]),'players':[{'id':public_id(k),'name':v['name'],'completed':v['completed'],'errors':v['errors'] if k==t else None,'items':v['items'],'shift_completed':v.get('shift_completed',0),'shift_earned':v.get('shift_earned',0)/100,'online':active(v)} for k,v in S['players'].items() if active(v) or k==t or v.get('shift_completed',0)],'orders':[{**o,'owner':public_id(o['owner']),'price':price(o)/100,'max_price':base_price(o)/100} for o in S['orders']]}
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
     def sendj(self,d,status=200):
@@ -236,6 +245,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         u=urlparse(self.path)
         if u.path=='/api/version': return self.sendj({'version':VERSION,'database_schema':RELEASE['database_schema']})
+        if u.path=='/api/profile':
+            with LOCK:
+                t=self.headers.get('X-Player-Token','')
+                if t not in S['players']: return self.sendj({'error':'Сохранённый профиль не найден.'},401)
+                return self.sendj(profile_summary(t))
         if u.path=='/api/leaderboard':
             with LOCK: return self.sendj(leaderboard())
         if u.path=='/api/state':
