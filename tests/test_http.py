@@ -2,7 +2,9 @@ import concurrent.futures,json,socket,subprocess,sys,tempfile,time,urllib.reques
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from uAudioPack import KEYS, import_pack, load_local
+from uAudioPack import KEYS, import_pack, load_local, sync_github
+from unittest.mock import patch
+import uAudioPack
 import io,wave,zipfile
 with tempfile.TemporaryDirectory() as td:
  root=Path(td); data=io.BytesIO()
@@ -17,7 +19,14 @@ with tempfile.TemporaryDirectory() as td:
  except ValueError:pass
  else:raise AssertionError('Invalid pack accepted')
  assert len(load_local(root))==12
- print('PASS audio pack import, rejection and preservation')
+ with patch.object(uAudioPack.shutil,'which',side_effect=AssertionError('Local audio should not use network')):
+  assert sync_github(root)=='LOCAL'
+ with tempfile.TemporaryDirectory() as empty:
+  with patch.object(uAudioPack.shutil,'which',return_value=None):
+   assert sync_github(empty)=='GH_NOT_INSTALLED'
+  with patch.object(uAudioPack.shutil,'which',return_value='gh'), patch.object(uAudioPack.subprocess,'run',return_value=subprocess.CompletedProcess([],0,b'false',b'')) as cli:
+   assert sync_github(empty)=='PRIVATE_REPO_UNAVAILABLE' and cli.call_count==1
+ print('PASS audio pack import, rejection, preservation and private sync guards')
 with tempfile.TemporaryDirectory() as td:
  with socket.socket() as s:s.bind(('127.0.0.1',0));port=s.getsockname()[1]
  p=subprocess.Popen([sys.executable,str(ROOT/'server.py'),'--host','127.0.0.1','--port',str(port),'--db',str(Path(td)/'db')],stdout=subprocess.DEVNULL)
