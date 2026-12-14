@@ -206,3 +206,47 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--focus);outline-
  #join .rank-scroll{max-height:calc(100dvh - 100px)}
 }
 @media(orientation:landscape) and (max-width:680px){#join .start-lobby{grid-template-columns:minmax(190px,42%) minmax(0,1fr)}.rank-heading{flex-wrap:wrap}.ranking-table th,.ranking-table td{padding:3px 2px}}
+
+/* 0.5.11: no-scroll mobile cooking. All nine bins, all guests, one fixed serve action.
+   Compact display preserves row/column order and real bin capacities, not physical spans. */
+@media(orientation:landscape) and (max-height:560px){
+ #game{grid-template-rows:32px minmax(60px,19%) 3px minmax(0,1fr) 28px;gap:3px}
+ #orders{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;overflow:hidden;touch-action:manipulation}
+ #orders .customer,#orders .empty-customer{min-width:0;width:100%;max-width:100%;flex:none}
+ #orders .customer{grid-template-rows:minmax(22px,45%) minmax(0,1fr) 16px}
+ #orders .empty-customer{display:grid;font-size:10px;text-align:center;padding:2px}
+ #orders .dishicons .food-icon{width:20px;height:20px}
+ #orders .dishnames{font-size:10px}
+ #orders .customer .time{font-size:10px;padding:1px 2px}
+ #orders .customer .time span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+ #orders .meter{bottom:17px}
+ .workspace{grid-template-columns:minmax(90px,15%) minmax(0,1fr);gap:4px}
+ .workspace article{grid-template-rows:clamp(34px,11vh,48px) minmax(0,1fr);grid-template-columns:minmax(0,1fr) clamp(100px,17vw,145px);gap:4px}
+ #game #ingredients{grid-template-columns:repeat(5,minmax(0,1fr))!important;grid-template-rows:repeat(2,minmax(0,1fr))!important;grid-auto-rows:minmax(0,1fr);overflow:hidden;gap:3px}
+ #game #ingredients .bin{grid-row:auto!important;grid-column:auto!important;min-height:0;min-width:0;gap:1px}
+ #game #ingredients .ingredient{min-height:0;flex:1 1 0;flex-direction:column;flex-wrap:nowrap;gap:1px;padding:1px;justify-content:center;overflow:hidden}
+ #game #ingredients .ingredient span{flex:0 1 auto;min-height:0}
+ #game #ingredients .ingredient .food-icon{width:clamp(19px,6.6vh,32px);height:clamp(19px,6.6vh,32px)}
+ #game #ingredients .ingredient-name{font-size:clamp(10px,1.5vw,13px);line-height:1.05;white-space:nowrap;max-width:100%;text-overflow:ellipsis;overflow:hidden}
+ #game #ingredients .ingredient small{flex-basis:auto;font-size:11px;line-height:1.05;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+ #game #ingredients .topup{flex:0 0 24px;min-height:24px;padding:1px;font-size:10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ #actions{grid-template-rows:32px 32px minmax(52px,1fr)}
+ #actions [data-action=submit]{min-height:52px}
+ #stations #tables{gap:3px}#stations #burners{gap:2px}
+ #stations .burner{width:clamp(32px,8vw,66px);font-size:11px;overflow:hidden}
+ #stations .burner small{font-size:9px}
+ #stations .table .stack{min-height:12px}
+ #stations .table b{font-size:10px}
+ #stations .table .small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+ footer{padding:0 4px}footer button{min-height:24px;padding:1px 5px}
+}
+@media(orientation:landscape) and (max-height:360px){
+ #game{grid-template-rows:30px minmax(50px,17%) 3px minmax(0,1fr) 26px}
+ .workspace article{grid-template-rows:34px minmax(0,1fr)}
+ #game #ingredients .ingredient .food-icon{width:19px;height:19px}
+ #game #ingredients .ingredient small{font-size:10px}
+ #orders .dishnames{font-size:9px}
+ #orders .dishicons .food-icon{width:17px;height:17px}
+ #actions{grid-template-rows:28px 28px minmax(52px,1fr)}
+ #actions button{min-height:28px}
+}
