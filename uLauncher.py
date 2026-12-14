@@ -16,7 +16,7 @@ import urllib.request
 import webbrowser
 from uqa_reports import compact, diagnostic, failure_detail, latest_report, load_report, publish_report, ISSUE_URL
 from uqa_update import update_checkout
-from uAudioPack import import_pack, load_local, find_local_pack
+from uAudioPack import import_pack, load_local, find_local_pack, load_bundled
 
 ROOT = Path(__file__).resolve().parent
 REPORTS = ROOT / "reports" / "local"
@@ -126,7 +126,8 @@ def gui():
     status = tk.StringVar(value="Сервер остановлен")
     qa_status = tk.StringVar(value="uQA: ожидание")
     report_status = tk.StringVar(value="Отчёт: сохранён локально" if report_folder else "Отчёт: нет")
-    audio_status = tk.StringVar(value="Звуки: 12/12" if load_local(ROOT) else "Звуки: стандартные (импортируйте ZIP)")
+    bundled_audio = bool(load_bundled(ROOT))
+    audio_status = tk.StringVar(value="Звуки: оригинальные 12/12 · встроены" if bundled_audio else ("Звуки: 12/12" if load_local(ROOT) else "Звуки: стандартные (импортируйте ZIP)"))
     body = ttk.Frame(root, padding=12)
     body.pack(fill="both", expand=True)
     ttk.Label(body, text=f"uRestaurant {VERSION}", font=("Segoe UI", 19, "bold")).pack(anchor="w")
@@ -161,7 +162,7 @@ def gui():
         quick_button.configure(state="disabled" if busy else "normal")
         full_button.configure(state="disabled" if busy else "normal")
         update_button.configure(state="disabled" if busy or running else "normal")
-        audio_button.configure(state="disabled" if busy or running else "normal")
+        audio_button.configure(state="disabled" if busy or running or bundled_audio else "normal")
         copy_button.configure(state="normal" if report_folder and not busy else "disabled")
         publish_button.configure(state="normal" if report_folder and not busy else "disabled")
         auto_button.configure(state="disabled" if busy else "normal")
@@ -315,7 +316,7 @@ def gui():
         threading.Thread(target=worker, daemon=True).start()
 
     def auto_audio():
-        if busy or (server is not None and server.poll() is None):
+        if bundled_audio or busy or (server is not None and server.poll() is None):
             return
         result = find_local_pack(ROOT)
         if result in ("LOCAL", "IMPORTED"):
@@ -324,7 +325,7 @@ def gui():
             log("AUDIO AUTO IMPORT PASS 12/12 (local only)")
 
     def choose_audio():
-        if busy or (server is not None and server.poll() is None):
+        if bundled_audio or busy or (server is not None and server.poll() is None):
             return
         name = "uRestaurant_Audio_1.0.zip"
         candidates = [Path.home() / "Downloads" / name, Path(r"E:\!CODE_CLUB\uAudio") / name, ROOT / name]
