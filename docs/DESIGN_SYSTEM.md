@@ -1,0 +1,4 @@
+# uRestaurant 0.5.9 · Cozy Kitchen Design System
+
+Baseline: uDesign 0.1.0, commit 020e6caebe2659e282caccedd0f2cee6cce8c36d; game 0.5.8, commit 13d1f23151159fa632d2b5ac6072894f21026dca.
+Owner approved the phased design plan. This phase implements semantic CSS colors, common font and spacing/radius tokens, primary/secondary action hierarchy, visible keyboard focus, form labels, mobile typography and button sizing, reduced motion. Existing layouts, rules, database, sound files and updater retained. No new runtime dependency or external font. Later phases: main lobby, kitchen layout, ingredients, customers, animation, responsive refinement. No claim of full WCAG compliance: measure specific selected text pairs and target controls; check screen reader and real phone separately. Palette is project design, not an OpenAI standard.
