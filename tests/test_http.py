@@ -57,6 +57,7 @@ with tempfile.TemporaryDirectory() as td:
   assert req('/api/version')[1]['version']==version
   assert req('/api/leaderboard')[1]=={'players':[],'total':0,'limit':10}
   assert req('/api/state')[0]==401
+  assert req('/api/profile')[0]==401
   for path,typ,magic in [('/icons/bun.svg','image/svg+xml',b'<svg'),('/audio/tap.wav','audio/wav',b'RIFF')]:
    with urllib.request.urlopen(url+path,timeout=2) as res:assert res.headers['Content-Type']==typ and res.read().startswith(magic)
   for key in KEYS:
@@ -78,8 +79,14 @@ with tempfile.TemporaryDirectory() as td:
   rank=req('/api/leaderboard')[1];assert rank['total']==2
   first=rank['players'][0];assert first['completed']==1 and first['cash']>0 and first['achievements']==['Первый заказ']
   assert first['name']==('A' if winner==ta else 'B')
+  personal=req('/api/profile',t=winner)[1]
+  assert personal['rank']==1 and personal['cash']==first['cash'] and personal['completed']==1 and personal['next_milestone']==15
+  assert set(personal)=={'name','rank','completed','items','cash','achievements','next_milestone'}
+  assert winner not in json.dumps(personal)
   assert ta not in json.dumps(rank) and tb not in json.dumps(rank)
   assert act(winner,'leave')[0]==200
+  assert req('/api/leaderboard')[1]['players'][0]['online']==False
+  assert req('/api/profile',t=winner)[1]==personal
   assert req('/api/leaderboard')[1]['players'][0]['online']==False
   assert req('/api/join',{'token':winner})[0]==200
   print('PASS leaderboard: anonymous read, saved balance, achievements, offline and no tokens')
