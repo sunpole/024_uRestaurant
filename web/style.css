@@ -14,3 +14,30 @@ html,body{width:100%;height:100%;font-family:Arial,system-ui,sans-serif}body{dis
 }
 @media(orientation:landscape) and (max-height:560px){#ingredients{grid-template-rows:var(--mobile-rows,repeat(3,minmax(44px,1fr)))!important}.has-stock #ingredients{grid-template-rows:var(--mobile-stock-rows,repeat(3,minmax(68px,1fr)))!important}}
 @media(orientation:portrait) and (max-width:850px){#rotate{display:grid;place-items:center;position:fixed;inset:0;background:#253b37;color:#fff;font-size:20px;z-index:100}}
+
+/* 0.5.8 local persistent leaderboard */
+.start-lobby{width:min(1080px,calc(100% - 24px));max-height:calc(100% - 20px);display:grid;grid-template-columns:minmax(245px, .75fr) minmax(0,1.3fr);gap:14px;align-items:stretch;overflow:auto;overscroll-behavior:contain}
+#join .start-lobby form{width:auto;max-width:none;max-height:none;min-width:0;padding:24px;overflow:visible}
+.ranking-panel{min-width:0;background:#fff9eb;border:2px solid #d2ae7a;border-radius:16px;padding:18px;color:#263332;display:flex;flex-direction:column;box-shadow:0 10px 35px #0003}
+.ranking-panel h2{color:#2d6257;font-size:21px;letter-spacing:0;margin:0 0 4px}
+.ranking-panel .rank-caption{font-size:12px;color:#655d4e;margin:0 0 10px}
+.rank-scroll{min-width:0;max-height:min(350px,48vh);overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+.ranking-table{width:100%;border-collapse:collapse;font-size:13px;text-align:left;line-height:1.35}
+.ranking-table th{position:sticky;top:0;background:#e1ead7;color:#40584b;white-space:nowrap;z-index:1}
+.ranking-table th,.ranking-table td{padding:8px 6px;border-bottom:1px solid #ded5c4;vertical-align:middle}
+.ranking-table tbody tr:nth-child(even){background:#f4efdf}
+.rank-place{font-weight:800;color:#88602e}.rank-name{overflow-wrap:anywhere;min-width:56px}
+.rank-dot{display:inline-block;width:7px;height:7px;background:#a5a49a;border-radius:50%;margin-right:4px}.rank-dot.online{background:#318258}
+.ranking-table small{display:block;font-size:10px;color:#655d4e;margin:1px 0}
+.rank-achievements span{display:inline-block;font-size:11px;padding:2px 4px;margin:1px;background:#e2ead7;color:#395b43;border-radius:4px}
+.rank-money{white-space:nowrap;color:#276747;font-weight:800;font-variant-numeric:tabular-nums}
+.rank-total,.rank-empty{color:#655d4e;font-size:12px;padding:6px 0}.lobby-ranking{grid-column:1/-1;padding:10px;box-shadow:none;border-radius:10px}
+.lobby-ranking h2{font-size:16px}.lobby-ranking .rank-scroll{max-height:170px}.lobby-ranking .ranking-table td,.lobby-ranking .ranking-table th{padding:4px 6px}
+@media (orientation:landscape) and (max-height:560px){
+.start-lobby{grid-template-columns:minmax(170px,35%) minmax(0,1fr);gap:6px;width:calc(100% - 10px);max-height:calc(100% - 8px)}
+#join .start-lobby form{padding:10px}
+.ranking-panel{padding:8px;border-radius:10px}.ranking-panel h2{font-size:15px}.ranking-panel .rank-caption{font-size:10px;margin-bottom:4px}
+.rank-scroll{max-height:calc(100dvh - 75px)}.ranking-table{font-size:11px}.ranking-table th,.ranking-table td{padding:4px 3px}.rank-achievements span{font-size:9px}.ranking-table small{font-size:9px}.rank-total{font-size:10px}
+.lobby-ranking .rank-scroll{max-height:130px}
+}
+@media(max-width:600px) and (orientation:landscape){.start-lobby{grid-template-columns:minmax(150px,34%) minmax(0,1fr)}.ranking-table{font-size:10px}}
