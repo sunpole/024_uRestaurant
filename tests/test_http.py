@@ -2,9 +2,9 @@ import concurrent.futures,json,socket,subprocess,sys,tempfile,time,urllib.reques
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from uAudioPack import KEYS, import_pack, load_local, sync_github
+from uAudioPack import KEYS, import_pack, load_local, find_local_pack
 from unittest.mock import patch
-import uAudioPack
+import hashlib,uAudioPack
 import io,wave,zipfile
 with tempfile.TemporaryDirectory() as td:
  root=Path(td); data=io.BytesIO()
@@ -13,20 +13,21 @@ with tempfile.TemporaryDirectory() as td:
  archive=root/'test.zip'
  with zipfile.ZipFile(archive,'w') as z:
   for key in KEYS:z.writestr('game_48k_16bit/'+key+'.wav',data.getvalue())
+ with tempfile.TemporaryDirectory() as source:
+  source=Path(source); approved=source/'uRestaurant_Audio_1.0.zip'
+  approved.write_bytes(archive.read_bytes())
+  with patch.object(uAudioPack,'ASSET_SHA256',hashlib.sha256(approved.read_bytes()).hexdigest()):
+   assert find_local_pack(root,[source])=='IMPORTED' and len(load_local(root))==12
+   assert find_local_pack(root,[source])=='LOCAL'
+ with tempfile.TemporaryDirectory() as empty:
+  assert find_local_pack(empty,[source])=='NOT_FOUND'
  assert import_pack(root,archive)==12 and len(load_local(root))==12
  with zipfile.ZipFile(archive,'w') as z:z.writestr('invalid.wav',b'bad')
  try:import_pack(root,archive)
  except ValueError:pass
  else:raise AssertionError('Invalid pack accepted')
  assert len(load_local(root))==12
- with patch.object(uAudioPack.shutil,'which',side_effect=AssertionError('Local audio should not use network')):
-  assert sync_github(root)=='LOCAL'
- with tempfile.TemporaryDirectory() as empty:
-  with patch.object(uAudioPack.shutil,'which',return_value=None):
-   assert sync_github(empty)=='GH_NOT_INSTALLED'
-  with patch.object(uAudioPack.shutil,'which',return_value='gh'), patch.object(uAudioPack.subprocess,'run',return_value=subprocess.CompletedProcess([],0,b'false',b'')) as cli:
-   assert sync_github(empty)=='PRIVATE_REPO_UNAVAILABLE' and cli.call_count==1
- print('PASS audio pack import, rejection, preservation and private sync guards')
+ print('PASS audio pack import, rejection and preservation')
 with tempfile.TemporaryDirectory() as td:
  with socket.socket() as s:s.bind(('127.0.0.1',0));port=s.getsockname()[1]
  p=subprocess.Popen([sys.executable,str(ROOT/'server.py'),'--host','127.0.0.1','--port',str(port),'--db',str(Path(td)/'db')],stdout=subprocess.DEVNULL)
