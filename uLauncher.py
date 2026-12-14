@@ -106,7 +106,7 @@ def run_qa(mode, emit=print, on_report=None):
 def primary_state(running, busy, checked, updating):
     """Single visible action; never enable Play before update verification."""
     if running:
-        return "Остановить игру", True
+        return "Остановить игру", not busy
     if busy:
         return ("Обновление…" if updating else "Выполняется операция…"), False
     if checked:
@@ -232,7 +232,7 @@ def gui():
         root.after(200, wait_ready)
 
     def stop_game():
-        nonlocal server
+        nonlocal server, checked
         if server is not None and server.poll() is None:
             server.terminate()
             try:
@@ -241,6 +241,7 @@ def gui():
                 server.kill()
                 server.wait()
         server = None
+        checked = False
         status.set("Игра остановлена")
         refresh()
         root.after(100, start_update)
@@ -446,6 +447,7 @@ def gui():
         if server is not None and server.poll() is not None:
             log(f"Server exited: {server.returncode}")
             server = None
+            checked = False
             status.set("Игра остановлена")
             refresh()
             root.after(100, start_update)
