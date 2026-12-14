@@ -8,7 +8,7 @@ import subprocess
 ORIGIN = "https://github.com/sunpole/024_uRestaurant.git"
 
 
-def update_checkout(root, emit=print):
+def update_checkout(root, emit=print, phase=lambda label: None):
     root = Path(root).resolve()
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GH_PROMPT_DISABLED="1")
     def git(*args, timeout=30):
@@ -32,12 +32,15 @@ def update_checkout(root, emit=print):
         raise RuntimeError("Local changes: update refused")
     before = git("rev-parse", "HEAD")
     emit(f"UPDATE | {branch} | {before[:8]}")
+    phase("Проверка и загрузка файлов из GitHub…")
     git("fetch", "--no-tags", "origin", f"refs/heads/{branch}:refs/remotes/origin/{branch}", timeout=90)
     target = git("rev-parse", f"refs/remotes/origin/{branch}")
     if before == target:
+        phase("Файлы актуальны")
         emit("UPDATE: already up to date")
         return False
     git("merge-base", "--is-ancestor", before, target)
+    phase("Проверка загруженных файлов…")
     # Validate incoming launcher source without executing it.
     manifest = json.loads(git("show", f"{target}:version.json"))
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", manifest["version"]):
@@ -46,6 +49,7 @@ def update_checkout(root, emit=print):
         compile(git("show", f"{target}:{path}"), path, "exec")
     if git("status", "--porcelain") or git("rev-parse", "HEAD") != before or git("branch", "--show-current") != branch:
         raise RuntimeError("Checkout changed during update")
+    phase("Установка обновления…")
     git("merge", "--ff-only", "--no-overwrite-ignore", target)
     if git("rev-parse", "HEAD") != target:
         raise RuntimeError("Unexpected update result")
